@@ -1,0 +1,78 @@
+# StressGuard AI Enterprise - core API.
+# Secrets are NEVER written here. Every secret comes from the environment; where no value is given the
+# application refuses to start. See ../.env.example for the list.
+
+spring:
+  application:
+    name: stressguard-backend
+
+  datasource:
+    # The application connects as the restricted role (no superuser, no ownership), so Row-Level Security applies.
+    url: ${STRESSGUARD_DB_URL:jdbc:postgresql://localhost:5432/stressguard}
+    username: ${STRESSGUARD_DB_APP_USER:stressguard_app}
+    password: ${STRESSGUARD_DB_APP_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+
+  flyway:
+    # Migrations run as the owner role, never as the application role.
+    url: ${STRESSGUARD_DB_URL:jdbc:postgresql://localhost:5432/stressguard}
+    user: ${STRESSGUARD_DB_OWNER_USER:stressguard_owner}
+    password: ${STRESSGUARD_DB_OWNER_PASSWORD}
+    placeholders:
+      app_role: ${STRESSGUARD_DB_APP_USER:stressguard_app}
+
+  jpa:
+    open-in-view: false            # a connection is held only inside a service transaction
+    hibernate:
+      ddl-auto: validate           # Flyway owns the schema; Hibernate only checks that the entities match it
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+
+  jackson:
+    default-property-inclusion: non_null
+
+stressguard:
+  security:
+    jwt-secret: ${STRESSGUARD_JWT_SECRET}
+  cors:
+    allowed-origins: ${STRESSGUARD_CORS_ORIGINS:}
+  invitations:
+    expose-token: ${STRESSGUARD_EXPOSE_ACTIVATION_TOKEN:false}
+  bootstrap:
+    admin-email: ${STRESSGUARD_BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${STRESSGUARD_BOOTSTRAP_ADMIN_PASSWORD:}
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+  shutdown: graceful
+  servlet:
+    context-path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"

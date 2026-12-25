@@ -1,0 +1,36 @@
+# --- secrets and local settings: never commit these ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.pfx
+secrets/
+
+# --- build output ---
+target/
+*.class
+*.jar
+*.war
+
+# --- editors and operating system ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# --- logs and local data ---
+*.log
+logs/
+pgdata/
+
+# --- later phases (frontend, AI engine) ---
+node_modules/
+.next/
+dist/
+__pycache__/
+.venv/
+*.pyc

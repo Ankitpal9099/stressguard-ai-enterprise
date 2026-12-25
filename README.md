@@ -1,0 +1,102 @@
+# StressGuard AI Enterprise
+
+A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today only the backend core exists (Phase 3).**
+
+> **Not a medical device.** StressGuard does not diagnose any condition and must never be used to make decisions about employment, pay or discipline. Stress estimates (in later phases) are wellness indicators only.
+
+## Status: honest summary
+
+| Area | State |
+|---|---|
+| Backend core (accounts, organisations, branches, departments, people, six roles, audit log) | **Built and tested** |
+| PostgreSQL schema with row-level security, three Flyway migrations | **Built and tested** |
+| Automated tests | **134 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
+| Frontend (Next.js) | not built |
+| AI engine (Python, PyTorch, XGBoost, SHAP) | not built |
+| Wearables, stress analytics, alerts, consent screens | not built |
+| E-mail sending, password reset, MFA | not built |
+| Docker image of the backend, Kubernetes, CI/CD, monitoring | not built |
+| Load test, penetration test | **not done** - so no claim about speed, capacity or being "unhackable" |
+
+**The system holds no health or stress data yet.** No person's biometric data can be read by anybody, because none is stored.
+
+The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives in its own repository and is unchanged. This repository is a fresh start.
+
+## What the backend can do today
+
+- Register as an individual (own personal space) or create a company (you become its administrator).
+- Sign in with a short-lived access token and a rotating refresh token; stolen refresh tokens are detected.
+- Invite people, give them one of six roles, suspend and reactivate them, with immediate effect.
+- Structure a company with branches and departments.
+- A platform operator (Super Admin) manages organisations but **cannot see their people or structure**.
+- Every important action is written to an append-only audit log.
+- Data of one organisation is **never** visible to another: this is enforced twice (application filters and database row-level security) and tested against every endpoint.
+
+## Technology (verified versions)
+
+Java 21 (Temurin 21.0.13.1), Spring Boot 4.2.1, Spring Security 7.2.1, Hibernate 7.4.18, Flyway 12.11.0, PostgreSQL 16, springdoc OpenAPI 3.3.1, Testcontainers 2.0.5, ArchUnit 1.5.1.
+
+## Folder map
+
+```
+stressguard-ai-enterprise/
+├── backend/            Spring Boot application (the only code so far)
+├── database/init/      first-start script of the local development database
+├── documentation/      ARCHITECTURE, DATABASE_SCHEMA, SECURITY, API_DOCUMENTATION,
+│                       TESTING, INSTALLATION, DEPLOYMENT, CHANGELOG
+├── docker-compose.yml  local development database only
+├── .env.example        every setting, placeholders only
+└── README.md
+```
+
+Other folders of the master plan (frontend, ai-engine, services, infrastructure, monitoring, testing, scripts) are **not created yet** on purpose: an empty folder would look like finished work.
+
+## Quick start
+
+Details and troubleshooting: `documentation/INSTALLATION.md`.
+
+```powershell
+# 1. run the tests (needs JDK 21, Maven, Docker running)
+cd backend
+mvn verify
+
+# 2. run the application (after creating .env from .env.example)
+cd ..
+docker compose --env-file .env up -d
+# load .env into the terminal, then:
+cd backend
+mvn spring-boot:run
+# health check: http://localhost:8080/actuator/health   API page: http://localhost:8080/swagger-ui.html
+```
+
+## Read before real use
+
+`documentation/SECURITY.md`, section 3, lists what is **not** solved yet. The most important points: e-mail addresses are not verified, there is no password reset and no MFA, it must run as a single instance, and TLS must be added in front of it. **Do not collect real personal data with this phase.**
+
+## Documents
+
+| File | Content |
+|---|---|
+| `documentation/ARCHITECTURE.md` | modules, request path, tenant isolation, decisions |
+| `documentation/DATABASE_SCHEMA.md` | tables, constraints, row-level security, privileges, roles |
+| `documentation/API_DOCUMENTATION.md` | endpoints, permissions, errors, examples |
+| `documentation/SECURITY.md` | controls with their tests, **known limits** |
+| `documentation/TESTING.md` | what is tested, real results, how isolation was proven, what was not tested |
+| `documentation/INSTALLATION.md` | run it and the tests on your computer |
+| `documentation/DEPLOYMENT.md` | what a first real deployment needs (nothing is deployed) |
+| `documentation/CHANGELOG.md` | what changed and what was fixed |
+
+## Roadmap (agreed order)
+
+Phase 3 backend core (done) -> Phase 5 security hardening -> Phase 4 data pipeline and wearables -> Phase 2 AI engine -> Phase 6 frontend -> Phase 7 analytics and alerts -> Phase 8 MFA, consent and privacy tools -> Phase 9 containers and CI -> Phase 10 monitoring, load tests, launch review. The order may change when the facts change.
+
+## Rules this project follows
+
+- No fake success messages, no hard-coded predictions, no dummy APIs, no unfinished buttons.
+- No secret is committed. The application refuses to start without its secrets.
+- Data is always labelled as measured, user-entered, simulated, or unavailable. Demo data will say "demo".
+- No capacity or "enterprise-grade" claim before it is measured.
+
+## Licence
+
+No licence has been chosen yet. Until the owner picks one, all rights are reserved.
