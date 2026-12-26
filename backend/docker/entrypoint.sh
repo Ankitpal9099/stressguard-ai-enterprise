@@ -1,17 +1,34 @@
 #!/bin/sh
 # Start-up script of the StressGuard backend image. Plain POSIX sh (Alpine busybox). Runs as user 10001, never as root.
 #
-# It does two small things before it starts Java. Both are optional and off unless the matching variables are set,
+# It does a few small things before it starts Java. All are optional and off unless the matching variables are set,
 # so a normal start with STRESSGUARD_DB_URL behaves exactly as without this script.
 #
 # 1. DATABASE URL FROM A CONNECTION STRING
 #    Hosting platforms such as Render give a database as ONE string: postgresql://user:password@host:port/name.
 #    The application wants a JDBC URL without credentials. When STRESSGUARD_DB_URL is empty and
 #    STRESSGUARD_DB_CONNECTION_STRING is set, the URL is built from the host, port and name in that string.
-#    The user and password inside the string are NOT used: they always come from STRESSGUARD_DB_OWNER_USER /
-#    STRESSGUARD_DB_OWNER_PASSWORD and STRESSGUARD_DB_APP_USER / STRESSGUARD_DB_APP_PASSWORD.
+#    The user and password inside the string are NOT used (unless item 3 is switched on): they come from
+#    STRESSGUARD_DB_OWNER_USER / STRESSGUARD_DB_OWNER_PASSWORD and STRESSGUARD_DB_APP_USER / STRESSGUARD_DB_APP_PASSWORD.
 #
-# 2. THE RESTRICTED APPLICATION ROLE (STRESSGUARD_INIT_APP_ROLE=true)
+#    Some platforms (Vercel with a Neon database) hand the string over under THEIR OWN variable name and you cannot
+#    copy one variable into another there. STRESSGUARD_DB_CONNECTION_STRING_VAR=NAME then says "read the connection
+#    string from the variable called NAME" (for example DATABASE_URL_UNPOOLED). NAME must be a plain variable name.
+#    Use an UNPOOLED (direct) connection: the schema migrations need a normal session, not a transaction pooler.
+#
+# 2. ENCRYPTED DATABASE CONNECTION (sslmode)
+#    Managed databases such as Neon refuse a connection that is not encrypted. If the connection string has
+#    ?sslmode=..., that mode is used for the JDBC URL and for the psql call below. STRESSGUARD_DB_SSLMODE overrides it.
+#    Allowed: disable, allow, prefer, require, verify-ca, verify-full. Other options in the string (for example
+#    channel_binding) are ignored. Note: with sslmode=require the traffic is encrypted but the server's certificate
+#    is not checked against a trusted authority, so a man in the middle on the network path is not excluded.
+#
+# 3. OWNER LOGIN FROM THE CONNECTION STRING (STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING=true)
+#    Needed when the platform gives only the string. The user and password in it become STRESSGUARD_DB_OWNER_USER and
+#    STRESSGUARD_DB_OWNER_PASSWORD (the migrations run as this owner). A user or password written with %-escapes is
+#    refused: set the two variables yourself in that case.
+#
+# 4. THE RESTRICTED APPLICATION ROLE (STRESSGUARD_INIT_APP_ROLE=true)
 #    The application must never connect as the database owner (the owner would be able to change data the
 #    application may not). A managed database gives you only the owner login, so on such a platform the
 #    restricted login role has to be created by someone. With STRESSGUARD_INIT_APP_ROLE=true this script
@@ -29,24 +46,72 @@ set -eu
 die() { echo "entrypoint: $*" >&2; exit 64; }
 need() { eval "_v=\${$1:-}"; [ -n "$_v" ] || die "$1 must be set"; }
 
-db_host=""; db_port="5432"; db_name=""
+db_host=""; db_port="5432"; db_name=""; db_sslmode=""; db_user=""; db_pw=""
 parse() { # $1 = text after "://", possibly with credentials and options: [user[:pw]@]host[:port]/name[?options]
-  _p="${1##*@}"
+  _all="$1"
+  _p="${_all##*@}"
   case "$_p" in */*) ;; *) die "cannot find the database name in the database address" ;; esac
   _hp="${_p%%/*}"
-  db_name="${_p#*/}"; db_name="${db_name%%\?*}"
+  _rest="${_p#*/}"
+  db_name="${_rest%%\?*}"
   db_host="${_hp%%:*}"
   case "$_hp" in *:*) db_port="${_hp#*:}" ;; esac
   [ -n "$db_host" ] && [ -n "$db_name" ] || die "cannot read host and database name from the database address"
+  # options after "?": only sslmode is read
+  case "$_rest" in *\?*) _q="${_rest#*\?}" ;; *) _q="" ;; esac
+  db_sslmode=""
+  _old_ifs="$IFS"; IFS='&'
+  set -f   # no file-name expansion of the words below
+  for _kv in $_q; do
+    case "$_kv" in sslmode=*) db_sslmode="${_kv#sslmode=}" ;; esac
+  done
+  set +f
+  IFS="$_old_ifs"
+  # credentials: the text before the last "@" (empty when there is none)
+  case "$_all" in *@*) _cred="${_all%@*}" ;; *) _cred="" ;; esac
+  db_user="${_cred%%:*}"
+  case "$_cred" in *:*) db_pw="${_cred#*:}" ;; *) db_pw="" ;; esac
 }
+
+# Where does the connection string come from? (empty when the platform gives a JDBC URL or nothing)
+conn="${STRESSGUARD_DB_CONNECTION_STRING:-}"
+if [ -z "$conn" ] && [ -n "${STRESSGUARD_DB_CONNECTION_STRING_VAR:-}" ]; then
+  case "$STRESSGUARD_DB_CONNECTION_STRING_VAR" in
+    *[!A-Za-z0-9_]*|[0-9]*) die "STRESSGUARD_DB_CONNECTION_STRING_VAR must be the NAME of an environment variable (letters, digits, _)" ;;
+  esac
+  eval "conn=\${${STRESSGUARD_DB_CONNECTION_STRING_VAR}:-}"
+  [ -n "$conn" ] || die "the variable ${STRESSGUARD_DB_CONNECTION_STRING_VAR} (named in STRESSGUARD_DB_CONNECTION_STRING_VAR) is empty or not set"
+fi
 
 if [ -n "${STRESSGUARD_DB_URL:-}" ]; then
   parse "${STRESSGUARD_DB_URL#*://}"
-elif [ -n "${STRESSGUARD_DB_CONNECTION_STRING:-}" ]; then
-  parse "${STRESSGUARD_DB_CONNECTION_STRING#*://}"
+elif [ -n "$conn" ]; then
+  parse "${conn#*://}"
+fi
+
+sslmode="${STRESSGUARD_DB_SSLMODE:-$db_sslmode}"
+case "$sslmode" in
+  ""|disable|allow|prefer|require|verify-ca|verify-full) ;;
+  *) die "sslmode '${sslmode}' is not one of: disable, allow, prefer, require, verify-ca, verify-full" ;;
+esac
+
+if [ -z "${STRESSGUARD_DB_URL:-}" ] && [ -n "$conn" ]; then
   STRESSGUARD_DB_URL="jdbc:postgresql://${db_host}:${db_port}/${db_name}"
+  [ -z "$sslmode" ] || STRESSGUARD_DB_URL="${STRESSGUARD_DB_URL}?sslmode=${sslmode}"
   export STRESSGUARD_DB_URL
-  echo "entrypoint: database URL built from the connection string (host ${db_host}, port ${db_port}, database ${db_name})"
+  echo "entrypoint: database URL built from the connection string (host ${db_host}, port ${db_port}, database ${db_name}, sslmode ${sslmode:-not set})"
+fi
+
+if [ "${STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING:-false}" = "true" ]; then
+  [ -n "$conn" ] || die "STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING=true needs STRESSGUARD_DB_CONNECTION_STRING or STRESSGUARD_DB_CONNECTION_STRING_VAR"
+  [ -n "$db_user" ] && [ -n "$db_pw" ] || die "the connection string has no user and password"
+  case "$db_user$db_pw" in
+    *%*) die "the user or password in the connection string uses %-escapes: set STRESSGUARD_DB_OWNER_USER and STRESSGUARD_DB_OWNER_PASSWORD instead" ;;
+  esac
+  STRESSGUARD_DB_OWNER_USER="$db_user"
+  STRESSGUARD_DB_OWNER_PASSWORD="$db_pw"
+  export STRESSGUARD_DB_OWNER_USER STRESSGUARD_DB_OWNER_PASSWORD
+  echo "entrypoint: owner login taken from the connection string (user ${db_user})"
 fi
 
 if [ "${STRESSGUARD_INIT_APP_ROLE:-false}" = "true" ]; then
@@ -57,7 +122,7 @@ if [ "${STRESSGUARD_INIT_APP_ROLE:-false}" = "true" ]; then
   STRESSGUARD_DB_APP_USER="${STRESSGUARD_DB_APP_USER:-stressguard_app}"
   export STRESSGUARD_DB_APP_USER
   echo "entrypoint: creating or refreshing the restricted database role '${STRESSGUARD_DB_APP_USER}'"
-  PGHOST="$db_host" PGPORT="$db_port" PGDATABASE="$db_name" \
+  PGHOST="$db_host" PGPORT="$db_port" PGDATABASE="$db_name" PGSSLMODE="${sslmode:-prefer}" \
   PGUSER="$STRESSGUARD_DB_OWNER_USER" PGPASSWORD="$STRESSGUARD_DB_OWNER_PASSWORD" PGCONNECT_TIMEOUT=20 \
   psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
 \set VERBOSITY terse

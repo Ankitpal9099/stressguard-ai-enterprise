@@ -12,6 +12,8 @@ Format: newest first. Version numbers are placeholders until the first release.
 - `render.yaml`, a Render Blueprint. **Never applied**: Render refused the plan because the workspace was at its limit of 25 resources (`DEPLOYMENT.md` section 4).
 - A **test copy on one PC** with a temporary Cloudflare quick-tunnel link was run and checked (`DEPLOYMENT.md` section 5, `TESTING.md` 4d). It is not hosting.
 
+- `backend/docker/entrypoint.sh`: three more optional settings for platforms such as Vercel with a Neon database: read the connection string from a **named** variable (`STRESSGUARD_DB_CONNECTION_STRING_VAR`), pass `sslmode` to the JDBC URL and to psql, and take the owner login from the connection string (`STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING=true`). All are off by default. Tested in `TESTING.md` 4e (the encrypted success path was not).
+
 ### Found, not fixed
 
 - Error responses from the security layer declare `charset=ISO-8859-1` instead of UTF-8 (`TESTING.md` 4d).

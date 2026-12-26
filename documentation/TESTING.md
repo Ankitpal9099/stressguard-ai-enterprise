@@ -195,6 +195,23 @@ The image from 4c ran on one PC with a throw-away database and `cloudflared` (a 
 
 **Honest notes:** the full account and privacy flow of 4c was **not** repeated through the tunnel, and no write was made through it. The tunnel was not load-tested. The link is public, and company registration is open to anyone who has it.
 
+## 4e. Docker image smoke test 3: Neon/Vercel style start-up options (run once, 2026-12-26)
+
+Script `smoke-docker3.sh` (kept outside the repository): own network and containers, throw-away PostgreSQL 16, random one-time passwords, the app container hardened as before (512 MB, read-only root, all capabilities dropped). Image 445 MB, user 10001.
+
+| Case | What was started | Result |
+|---|---|---|
+| A (regression) | Render style: connection string with a made-up user and password inside, owner in separate variables, role step on | healthy; role attributes `false|false|false|false|true`; migrations written by the real owner, not the made-up user; URL line says `sslmode not set` |
+| B | Neon style: string in `DATABASE_URL_UNPOOLED` with `?sslmode=disable&channel_binding=require`, read through `STRESSGUARD_DB_CONNECTION_STRING_VAR`, owner login **only** from the string (no owner variables passed), role step on | healthy; log says `sslmode disable` and `owner login taken from the connection string`; 0 owner variables were passed to the container; application connections using SSL 0 of 2 (the server has SSL off, as expected) |
+| D1 | `sslmode=require` against a server **without** SSL, role step on | exit code 2, psql says `server does not support SSL, but SSL was required`, Java was not started |
+| D2 | same, role step off | exit code 1, the Java application says `The server does not support SSL`: the JDBC URL carries `sslmode=require` |
+| F (7 wrong settings) | variable name with `;`, name starting with a digit, named variable not set, owner-from-string without a string, `%`-escapes in user or password, unknown sslmode, string without database name | all 7 stop at once with exit code 64 and a clear one-line message |
+| Secrets | the one-time passwords and the JWT secret in all captured logs | 0 occurrences |
+
+**Not tested:** the **encrypted success path** (case E). The PostgreSQL image has no `openssl`, so no test certificate could be made and the run was skipped. That `sslmode=require` really connects with TLS was therefore **not** shown locally. It is shown only if a real managed database that demands TLS accepts the connection (section 4f, if it was run).
+
+**Found while checking, not an application bug:** Git inside Docker's build reports `Filename too long` / `loose object ... is corrupt` because the working folder path is about 270 characters, longer than the classic Windows limit of 260. `git fsck --full` with long paths switched on is clean. It affects only image labels.
+
 ## 5. How to run
 
 ```powershell
