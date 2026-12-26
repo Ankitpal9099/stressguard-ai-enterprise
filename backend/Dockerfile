@@ -20,10 +20,14 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 # ---- stage 2: run it -------------------------------------------------------------------
 FROM eclipse-temurin:21-jre-alpine
+# psql (PostgreSQL 16 client, about 10 MB) is used only by docker/entrypoint.sh, and only when
+# STRESSGUARD_INIT_APP_ROLE=true, to create the restricted database role on a managed database.
 # A normal user with no shell and no home folder. The application never runs as root.
-RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app
+RUN apk add --no-cache postgresql16-client \
+ && addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /build/app.jar /app/app.jar
+COPY --chown=10001:10001 --chmod=0555 docker/entrypoint.sh /app/entrypoint.sh
 USER 10001:10001
 
 # The application listens on $PORT (default 8080), see application.yml.
@@ -33,5 +37,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
   CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-8080}/actuator/health" || exit 1
 
-# Exec form: java is process 1 and receives SIGTERM, so Spring's graceful shutdown works.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
+# entrypoint.sh does two optional things (see the comments in it) and then `exec`s java, so java is
+# process 1 and receives SIGTERM, and Spring's graceful shutdown works.
+ENTRYPOINT ["/app/entrypoint.sh"]

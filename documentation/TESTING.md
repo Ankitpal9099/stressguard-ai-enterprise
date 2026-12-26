@@ -155,6 +155,28 @@ The image from `backend/Dockerfile` was started against the throw-away database 
 - Docker printed a warning that it could not read the git commit for the image labels (the project folder path is too long for it). It only affects image labels; `git fsck` of the repository was clean.
 - Nothing was run on a hosting platform, behind a proxy, or with more than one instance.
 
+## 4c. Docker image smoke test 2: the start-up script (run once, 2026-12-26)
+
+Section 4b tested the first image. Afterwards `backend/docker/entrypoint.sh` and the PostgreSQL client were added to the image (446 MB), so the image was tested again, **started the way Render will start it**: a connection string and no JDBC URL, `STRESSGUARD_INIT_APP_ROLE=true`, and the restricted database role deliberately dropped first (as on a fresh managed database). Same hardened run (512 MB, read-only root file system, capabilities dropped).
+
+| Check | Result |
+|---|---|
+| Role missing before the start | 0 rows in `pg_roles` for `stressguard_app` |
+| Start-up script | built the JDBC URL from the connection string (host, port, name only), created the role, started Java; health `UP` after about 12 s; Docker health check `healthy` |
+| Role attributes afterwards | superuser false, bypass-RLS false, create-DB false, create-role false, can log in true |
+| User and password inside the connection string | ignored: the string contained a made-up user and password, the migrations were written by the real owner |
+| Same flow as section 4 (migrations 1-6, 20 tables, logins, role checks, consent, ingestion, privacy, 42 OpenAPI operations, database-level refusals) | every result as expected |
+| `docker restart` (role now exists: refresh path) | healthy again, Super Admin login 200, role attributes unchanged, script message appeared twice in total |
+| Secrets (JWT secret, both database passwords, admin password) searched in the container log and in the image layers and config | 0 occurrences |
+| Memory after the requests | 370 MiB of 512 MiB (72%), no out-of-memory kill. **Not a load test.** |
+| `docker stop` | ended in 1 s, exit code 143, graceful-shutdown lines in the log |
+| Wrong owner password | container stopped, exit code 2, Java did not start, message from the database, no secret in the log |
+| Owner **without** the CREATEROLE privilege | container stopped, exit code 3, Java did not start, message `permission denied to alter role`, no secret in the log |
+| `STRESSGUARD_INIT_APP_ROLE=true` with no database address | exit code 64 and a clear message |
+| Clean-up | test containers and database volume removed, port 18080 free |
+
+**Honest notes about this check:** same as 4b (manual, one run, local PostgreSQL 16 where the owner is a superuser). It does **not** prove that Render's database user has the CREATEROLE privilege: the failure case above shows what happens if it does not. The script was written and tested once; it passed on the first run.
+
 ## 5. How to run
 
 ```powershell

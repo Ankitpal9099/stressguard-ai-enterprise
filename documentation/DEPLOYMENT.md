@@ -13,6 +13,8 @@ Nothing from this repository has been deployed anywhere. The hosting decision (b
 | `.env.example` | every setting, placeholders only |
 | `backend/src/main/resources/application.yml` | all settings come from environment variables |
 | `backend/Dockerfile`, `backend/.dockerignore` | two-stage image: Maven build, then a Java 21 runtime. Non-root user 10001, no secrets or settings inside, health check on `/actuator/health` |
+| `backend/docker/entrypoint.sh` | start-up script of the image: builds the JDBC URL from a platform's connection string, and (only when asked) creates the restricted database role. Then starts Java |
+| `render.yaml` | Render Blueprint for a **test copy** (database, web service, generated secrets). See section 4 |
 
 ### The Docker image (tested once, locally)
 
@@ -33,7 +35,14 @@ docker run -d --name stressguard-app --network <compose project>_default `
   stressguard-backend:local
 ```
 
-Measured in that run: healthy after about 12 s, 374 MiB of 512 MiB used after a handful of requests, stopped cleanly by SIGTERM (exit code 143). **Not measured:** memory under load, behaviour on a hosting platform, behind a proxy, or with more than one instance. The image is not published to any registry.
+Two optional variables are read by `docker/entrypoint.sh` (both off unless set; with `STRESSGUARD_DB_URL` the image starts exactly as before):
+
+| Variable | Effect |
+|---|---|
+| `STRESSGUARD_DB_CONNECTION_STRING` | `postgresql://user:password@host:port/name`, the form hosting platforms give. Used only when `STRESSGUARD_DB_URL` is empty: the script takes **host, port and database name** and builds the JDBC URL. The user and password inside the string are **ignored**; they come from `STRESSGUARD_DB_OWNER_*` and `STRESSGUARD_DB_APP_*` |
+| `STRESSGUARD_INIT_APP_ROLE=true` | on every start, connect as the owner, create the restricted role (`STRESSGUARD_DB_APP_USER`, default `stressguard_app`) if it does not exist, and set its attributes (no superuser, no CREATEDB, no CREATEROLE, no BYPASSRLS) and its password to `STRESSGUARD_DB_APP_PASSWORD`. **The owner needs the `CREATEROLE` privilege.** If the database refuses, the script stops and Java is not started |
+
+Measured in the first local run (before the script above existed): healthy after about 12 s, 374 MiB of 512 MiB used after a handful of requests, stopped cleanly by SIGTERM (exit code 143). **Not measured:** memory under load, behaviour on a hosting platform, behind a proxy, or with more than one instance. The image is not published to any registry.
 
 ## 2. Checklist for a first real deployment
 
