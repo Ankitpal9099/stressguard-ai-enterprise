@@ -2,9 +2,20 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - Docker image for the backend (2026-12-26)
+
+### Added
+
+- `backend/Dockerfile` (two stages: Maven build, then a Java 21 runtime image) and `backend/.dockerignore`. The image runs as a non-root user (10001), holds no secrets or settings values, and has a health check on `/actuator/health`. It was built and smoke-tested once on one PC (`TESTING.md`, section 4b). It has not been run on a hosting platform.
+- The two base images (`maven:3-eclipse-temurin-21-alpine`, `eclipse-temurin:21-jre-alpine`) were downloaded from Docker Hub with the owner's approval.
+
+### Not changed
+
+- No application code and no migration changed. The 222 tests were not re-run for this entry because only the Dockerfile and documents were added.
+
 ## 0.2.0-SNAPSHOT - Phase 5: database and API (2026-12-25)
 
-Built on top of Phase 3. Nothing here has been committed, deployed or released yet.
+Built on top of Phase 3. Committed and pushed to the GitHub repository (commit `f3b8ec2`). Not deployed or released.
 
 ### Added
 
@@ -36,7 +47,7 @@ Predictions, baselines, recommendations, notifications, reports and model versio
 
 ## 0.1.0-SNAPSHOT - Phase 3: backend core (2026-12-25)
 
-First code of the new platform. Nothing here has been committed to a remote repository, deployed or released.
+First code of the new platform. Committed (`4a70383`) and pushed to GitHub. Not deployed or released.
 
 ### Added
 

@@ -1,0 +1,14 @@
+# Keep the build context small and keep anything private out of the image.
+target/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+*.bak
+.env
+.env.*
+!.env.example
+# Tests are not built into the image (see the Dockerfile header).
+src/test/

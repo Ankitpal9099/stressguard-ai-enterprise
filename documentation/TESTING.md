@@ -131,6 +131,30 @@ The 222 tests use test settings. A separate manual check runs the application wi
 - The daily retention job did not run during it (it fires at 03:30). The retention logic is covered by `RetentionTest`, which calls it directly at a pretend date.
 - The "audit rows mention a heart value" check searches for the words and a few numbers; it can only produce false alarms, not hide a value.
 
+## 4b. Docker image smoke test (run once, 2026-12-26)
+
+The image from `backend/Dockerfile` was started against the throw-away database from `docker-compose.yml`, with random one-time passwords, and given the same account and privacy checks as in section 4.
+
+| Check | Result |
+|---|---|
+| Build (`docker build -t stressguard-backend:local backend`, base images already downloaded) | succeeded in about 33 s; image 433 MB |
+| User inside the image | 10001 (not root); no `STRESSGUARD_*` value baked into the image config; none of the four run secrets found in `docker history` or `docker inspect` of the image |
+| Start without a JWT secret / with a 5-character one | exit code 1 both times, database still empty (0 tables, no Flyway history table) |
+| Start with a 512 MB memory limit, read-only root file system, all Linux capabilities dropped, `no-new-privileges` | health `UP` after about 12 s; Docker health check `healthy`; writing to the application folder refused |
+| Java inside the image | OpenJDK 21 |
+| Same flow as section 4 (migrations 1-6, 20 tables, logins, role checks, consent, ingestion, privacy, 42 OpenAPI operations, database-level refusals) | every result as expected |
+| Memory used after those requests | 374 MiB of the 512 MiB limit (73%); no out-of-memory kill. **This is not a load test.** |
+| Stop with `docker stop` (SIGTERM) | ended in 1 s, exit code 143, graceful-shutdown lines in the log |
+| The four run secrets searched in the container log | 0 occurrences |
+| Clean-up | test containers and database volume removed, port 18080 free |
+
+**Honest notes about this check:**
+- It is a manual check, run once, on one Windows PC with Docker Desktop (amd64). The script lives outside the repository and is not part of the automated suite.
+- Tests are **not** run while the image is built (`-Dmaven.test.skip=true`; Testcontainers needs a Docker daemon). Run `mvn verify` first. The 222 tests ran against the source, not against the image.
+- The database was the local PostgreSQL 16 container, not a managed database service.
+- Docker printed a warning that it could not read the git commit for the image labels (the project folder path is too long for it). It only affects image labels; `git fsck` of the repository was clean.
+- Nothing was run on a hosting platform, behind a proxy, or with more than one instance.
+
 ## 5. How to run
 
 ```powershell
@@ -153,6 +177,7 @@ Test reports are written to `backend/target/surefire-reports`.
 - **E-mail, password reset, MFA, erasure and export of a person's data**: do not exist.
 - **Waiting for real time to pass.** Expiry is tested by putting the stored expiry time into the past or by forging an already expired token, and the retention job runs at a pretend date. Nobody waited 15 minutes, 7 days, 30 days or 90 days. The 15-minute account lock timing was not tested by waiting either.
 - **Backup, restore**: not tested. Upgrade from an older schema **is** now tested (`MigrationTest`: version 3 with data to version 6, existing rows kept), but only from version 3 and only with the small data set the test creates.
-- **Other operating systems and database versions**: tests ran on Windows with PostgreSQL 16 only.
+- **Other operating systems and database versions**: tests ran on Windows with PostgreSQL 16 only. The Docker image was run only on Windows with Docker Desktop (amd64), not on a hosting platform.
+- **Memory under load**: 374 MiB of 512 MiB were used after a handful of requests. Nobody measured it with many users or with the retention job running on large tables.
 - **A real client address behind a proxy**: not tested (known limit 12 in `SECURITY.md`).
 - **Code coverage** was not measured, so there is no coverage percentage. The tests were designed around the endpoint list and the security rules, not around a coverage number.

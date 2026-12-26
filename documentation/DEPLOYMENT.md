@@ -1,6 +1,6 @@
 # Deployment (Phase 3 and Phase 5)
 
-**Honest status:** in this phase only a **local development database** is provided (`docker-compose.yml`). There is **no** Dockerfile for the backend, no Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
+**Honest status:** a **local development database** (`docker-compose.yml`) and a **Dockerfile for the backend** (`backend/Dockerfile`, tested once on one PC, see `TESTING.md` section 4b) are provided. There are **no** Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
 Nothing from this repository has been deployed anywhere. The hosting decision (budget, provider) is still open; the working assumption is "local first".
 
@@ -12,8 +12,28 @@ Nothing from this repository has been deployed anywhere. The hosting decision (b
 | `database/init/01_roles.sh` | creates the restricted application login role when the local database is first created |
 | `.env.example` | every setting, placeholders only |
 | `backend/src/main/resources/application.yml` | all settings come from environment variables |
+| `backend/Dockerfile`, `backend/.dockerignore` | two-stage image: Maven build, then a Java 21 runtime. Non-root user 10001, no secrets or settings inside, health check on `/actuator/health` |
 
-The backend jar has **not** been built or run as a packaged artifact in this phase. It has been started from compiled classes (see `TESTING.md`, "Smoke test"). The Maven project does contain the Spring Boot packaging plugin; building and running the jar still needs to be tried and documented.
+### The Docker image (tested once, locally)
+
+Build (run `mvn verify` first: tests are **not** run inside the image build):
+
+```powershell
+docker build -t stressguard-backend:local backend
+```
+
+The run that was tested used the throw-away database from `docker-compose.yml` on the same Docker network, a 512 MB memory limit, a read-only root file system, all Linux capabilities dropped and no new privileges. Secrets are handed over by name (`-e NAME`), never written into a command or a file:
+
+```powershell
+docker run -d --name stressguard-app --network <compose project>_default `
+  --memory 512m --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true `
+  -p 127.0.0.1:8080:8080 `
+  -e STRESSGUARD_DB_URL=jdbc:postgresql://postgres:5432/stressguard `
+  -e STRESSGUARD_DB_OWNER_PASSWORD -e STRESSGUARD_DB_APP_PASSWORD -e STRESSGUARD_JWT_SECRET `
+  stressguard-backend:local
+```
+
+Measured in that run: healthy after about 12 s, 374 MiB of 512 MiB used after a handful of requests, stopped cleanly by SIGTERM (exit code 143). **Not measured:** memory under load, behaviour on a hosting platform, behind a proxy, or with more than one instance. The image is not published to any registry.
 
 ## 2. Checklist for a first real deployment
 
@@ -63,4 +83,4 @@ CREATE DATABASE stressguard OWNER stressguard_owner;
 
 ## 3. What is deliberately missing
 
-Dockerfile and image build, Kubernetes manifests, Nginx config, GitHub Actions, Prometheus/Grafana, TimescaleDB, Redis, MinIO, secrets management, backup automation, blue/green or rolling deployment. Do not claim any of these exist.
+Publishing the image to a registry, image scanning, Kubernetes manifests, Nginx config, GitHub Actions, Prometheus/Grafana, TimescaleDB, Redis, MinIO, secrets management, backup automation, blue/green or rolling deployment. Do not claim any of these exist.

@@ -88,7 +88,7 @@ mvn spring-boot:run
 | `documentation/SECURITY.md` | controls with their tests, **known limits** |
 | `documentation/TESTING.md` | what is tested, real results, how isolation was proven, what was not tested |
 | `documentation/INSTALLATION.md` | run it and the tests on your computer |
-| `documentation/DEPLOYMENT.md` | what a first real deployment needs (nothing is deployed) |
+| `documentation/DEPLOYMENT.md` | what a first real deployment needs, and how to build the Docker image (nothing is deployed) |
 | `documentation/CHANGELOG.md` | what changed and what was fixed |
 
 ## Roadmap (agreed order)
