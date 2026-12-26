@@ -14,13 +14,20 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 - `backend/docker/entrypoint.sh`: three more optional settings for platforms such as Vercel with a Neon database: read the connection string from a **named** variable (`STRESSGUARD_DB_CONNECTION_STRING_VAR`), pass `sslmode` to the JDBC URL and to psql, and take the owner login from the connection string (`STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING=true`). All are off by default. Tested in `TESTING.md` 4e (the encrypted success path was not).
 
+- A **test copy on Vercel** (Container Runtime, beta, Hobby plan) with a **free Neon database**, deployed by hand with the Vercel command-line tool from the `backend` folder: `https://stressguard-api.vercel.app`. `backend/.vercelignore` keeps the build folder, `.env` files and logs out of the upload (the tool does not read `.dockerignore`). `DEPLOYMENT.md` section 6, `TESTING.md` 4f. It is a test copy, not production, and not connected to GitHub (a push does not deploy).
+
+### Fixed
+
+- `backend/docker/entrypoint.sh`, role step: on Neon the first deploy failed with `permission denied to alter role`. The step repeated `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` in `ALTER ROLE`, and a managed database's owner may not change attributes it does not hold itself. The step now sets only login and password, **checks** afterwards that the role has no extra right (superuser, CREATEDB, CREATEROLE, BYPASSRLS, REPLICATION) and stops if it has, creates the role safely when several copies start at once (the first Vercel start ran three at the same moment and one hit `duplicate key value violates unique constraint "pg_authid_rolname_index"`), and tries up to 3 times. Reproduced and re-tested on a local database with a Neon-like owner (`TESTING.md` 4f, 15 checks).
+
 ### Found, not fixed
 
 - Error responses from the security layer declare `charset=ISO-8859-1` instead of UTF-8 (`TESTING.md` 4d).
+- The rate limit is kept in the memory of each running copy and counted per client address. On Vercel several copies can run at the same time, so the limit is per copy, and behind the platform's proxy it may count the proxy's address instead of the visitor's (not checked).
 
 ### Not changed
 
-- No application code and no migration changed. The 222 tests were not re-run for this entry because only the Dockerfile, the start-up script, `render.yaml` and documents were added.
+- No application code and no migration changed. The 222 tests were not re-run for this entry because only the Dockerfile, the start-up script, `render.yaml`, `.vercelignore` and documents were added or changed.
 
 ## 0.2.0-SNAPSHOT - Phase 5: database and API (2026-12-25)
 

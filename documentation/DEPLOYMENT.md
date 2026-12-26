@@ -2,7 +2,7 @@
 
 **Honest status:** a **local development database** (`docker-compose.yml`) and a **Dockerfile for the backend** (`backend/Dockerfile`, tested once on one PC, see `TESTING.md` section 4b) are provided. There are **no** Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
-**Nothing is hosted by a provider.** On 2026-12-26 a **test copy ran on one PC** with a temporary public link (section 5). A Render Blueprint exists but was **never applied** (section 4). The hosting decision (budget, provider) is still open.
+**There is no production hosting.** What exists since 2026-12-26 are two **test copies**: one that ran on one PC with a temporary public link (section 5), and one on **Vercel with a free Neon database** (section 6, `https://stressguard-api.vercel.app`). A Render Blueprint exists but was **never applied** (section 4). The hosting decision for real use (budget, provider, region, backup) is still open. **No real personal data may be put in either test copy.**
 
 ## 1. What exists
 
@@ -14,6 +14,7 @@
 | `backend/src/main/resources/application.yml` | all settings come from environment variables |
 | `backend/Dockerfile`, `backend/.dockerignore` | two-stage image: Maven build, then a Java 21 runtime. Non-root user 10001, no secrets or settings inside, health check on `/actuator/health` |
 | `backend/docker/entrypoint.sh` | start-up script of the image: builds the JDBC URL from a platform's connection string, and (only when asked) creates the restricted database role. Then starts Java |
+| `backend/.vercelignore` | what the Vercel command-line tool must not upload (it does not read `.dockerignore`): `target/`, `.git/`, `.env*`, logs, tests |
 | `render.yaml` | Render Blueprint for a **test copy** (database, web service, generated secrets). See section 4 |
 
 ### The Docker image (tested once, locally)
@@ -118,3 +119,37 @@ What it is and is not:
 - One instance, 512 MB, no backup, no monitoring, no alerting, no TLS of our own, shared rate limit (known limit 12).
 
 What was checked through the public link (2026-12-26, see `TESTING.md` section 4d): health, HTTPS certificate, OpenAPI and Swagger reachable, protected endpoints refuse without a token (401), a wrong login is refused (401), a weak password is refused (400), and nothing was written to the database.
+
+## 6. Test copy on Vercel with a free Neon database (what exists now, 2026-12-26)
+
+**Link:** `https://stressguard-api.vercel.app`. It is **public**: anyone with the link can use it. Results of the checks: `TESTING.md` section 4f (the first deploy failed; the cause and the fix are written there).
+
+How it is built:
+
+- **Vercel project** `stressguard-api` (Hobby plan, one team). Vercel's **Container Runtime (beta)** builds `backend/Dockerfile` and runs the image as a function. The tool is run **from the `backend` folder**, so no `vercel.json` is needed. The project is **not connected to GitHub**: a push does not deploy. To deploy again: `vercel deploy --prod` in the `backend` folder, after `vercel login` and `vercel link`.
+- **Database:** a free **Neon** database `stressguard-db` (PostgreSQL 18.7, US East), created through Vercel's marketplace and connected to the **production** environment only. Neon's own owner login (`neondb_owner`) runs the migrations. The application itself connects as the restricted role `stressguard_app`, which the start-up script creates and checks (section 1, `entrypoint.sh`).
+- The Neon integration also adds variables the application **does not use** (S3-style keys, an AI-gateway token, Neon Auth and Data API addresses). They are visible to the running container.
+
+Settings added by hand (production only; **names only**, values are not in this repository; all are stored as secret values in Vercel and cannot be read back):
+
+| Name | Purpose |
+|---|---|
+| `PORT` | `8080`, the port the application listens on |
+| `STRESSGUARD_DB_CONNECTION_STRING_VAR` | the name of the variable holding Neon's direct (unpooled) connection string: `DATABASE_URL_UNPOOLED` |
+| `STRESSGUARD_DB_OWNER_FROM_CONNECTION_STRING` | `true`: the owner login is taken from that string |
+| `STRESSGUARD_INIT_APP_ROLE` | `true`: the start-up script creates and checks the restricted role |
+| `STRESSGUARD_JWT_SECRET` | random, 64 hex characters, made for this copy only |
+| `STRESSGUARD_DB_APP_PASSWORD` | random, 64 hex characters, made for this copy only |
+
+Not set on purpose: no Super Admin (`STRESSGUARD_BOOTSTRAP_ADMIN_*`), no `STRESSGUARD_EXPOSE_ACTIVATION_TOKEN`, no `STRESSGUARD_CORS_ORIGINS`. As in section 5, an invited person **cannot** activate an invitation (no e-mail sending).
+
+What it is and is not:
+
+- **Cost:** Vercel Hobby and Neon Free, both $0, no card was given. What happens when a free limit is used up (Vercel's Active CPU hours, Neon's 1 GB storage and compute hours) was **not checked**.
+- **Cold start:** the first request after a pause took **15.5 s** (measured once; the application itself reports 17.4 s to start). Vercel's documentation says an idle copy is stopped after about 5 minutes; after about 6.5 minutes without a request the next one took **19.2 s** (measured once), and the one after it 0.3 s. Plan for 15 to 20 seconds of waiting after a pause. A scheduled "keep warm" call was **not** set up.
+- **Several copies:** Vercel can start several copies of the application at the same moment (three did on the first request). Each is a separate Java process. The rate limit (known limit) is then per copy.
+- **Public by design:** the API, the OpenAPI description, the Swagger page (no switch to hide them) and **company registration for anyone**. A stranger could fill the free database or use up the free CPU hours, or trigger the login limit. **Deployment Protection is not on** for the production link.
+- Runtime logs on the Hobby plan are kept for only about one hour (from Vercel's documentation, not checked here).
+- **No real personal data.** No backup, no monitoring, no alerting, no load test, no restore test. The Neon integration, Hobby terms for a company-named account, and "Container Runtime" beta status are open points before anything beyond a demo.
+
+To take it down: delete the project `stressguard-api` in the Vercel dashboard (Settings, Delete Project) and delete the Neon resource `stressguard-db` (Storage tab). Deleting the resource deletes the database and its data.

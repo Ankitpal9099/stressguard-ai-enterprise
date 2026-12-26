@@ -1,0 +1,17 @@
+# The Vercel command-line tool does NOT read .dockerignore, so this file does
+# the same job. Keep it in step with .dockerignore.
+# It keeps the upload small and keeps anything private out of the upload.
+target/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+*.bak
+.env
+.env.*
+!.env.example
+.vercel/
+# Tests are not built into the image (see the Dockerfile header).
+src/test/

@@ -34,11 +34,15 @@
 #    restricted login role has to be created by someone. With STRESSGUARD_INIT_APP_ROLE=true this script
 #    connects as the owner and, on every start:
 #      - creates the role if it does not exist: no superuser, no CREATEDB, no CREATEROLE, no BYPASSRLS
-#        (the same attributes as database/init/01_roles.sh for the local database);
-#      - sets those attributes again and sets its password to STRESSGUARD_DB_APP_PASSWORD, so the role always
-#        matches the environment.
-#    The owner needs the CREATEROLE privilege for this. If it is refused, the script stops with the database's
-#    message and Java is not started.
+#        (the same attributes as database/init/01_roles.sh for the local database). Safe when several copies of
+#        the application start at the same moment;
+#      - sets its login and its password to STRESSGUARD_DB_APP_PASSWORD, so the password always matches the
+#        environment. It does not repeat the "NO..." attributes in this step: a managed database such as Neon only
+#        lets the owner change attributes the owner holds itself, and refuses the statement otherwise;
+#      - then CHECKS the role: if it has superuser, CREATEDB, CREATEROLE, BYPASSRLS or REPLICATION (for example it
+#        was made by hand earlier) the script stops and Java is not started.
+#    The owner needs the CREATEROLE privilege for this. If the database refuses, the script tries up to 3 times,
+#    then stops with the database's message (exit code of psql) and Java is not started.
 #    The password is read by psql from the environment (\getenv), so it is never on a command line, and
 #    VERBOSITY is set to terse so that an error message cannot repeat the statement text.
 set -eu
@@ -122,16 +126,37 @@ if [ "${STRESSGUARD_INIT_APP_ROLE:-false}" = "true" ]; then
   STRESSGUARD_DB_APP_USER="${STRESSGUARD_DB_APP_USER:-stressguard_app}"
   export STRESSGUARD_DB_APP_USER
   echo "entrypoint: creating or refreshing the restricted database role '${STRESSGUARD_DB_APP_USER}'"
-  PGHOST="$db_host" PGPORT="$db_port" PGDATABASE="$db_name" PGSSLMODE="${sslmode:-prefer}" \
-  PGUSER="$STRESSGUARD_DB_OWNER_USER" PGPASSWORD="$STRESSGUARD_DB_OWNER_PASSWORD" PGCONNECT_TIMEOUT=20 \
-  psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+  init_role() {
+    PGHOST="$db_host" PGPORT="$db_port" PGDATABASE="$db_name" PGSSLMODE="${sslmode:-prefer}" \
+    PGUSER="$STRESSGUARD_DB_OWNER_USER" PGPASSWORD="$STRESSGUARD_DB_OWNER_PASSWORD" PGCONNECT_TIMEOUT=20 \
+    psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
 \set VERBOSITY terse
 \getenv app_user STRESSGUARD_DB_APP_USER
 \getenv app_pw STRESSGUARD_DB_APP_PASSWORD
-SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', :'app_user')
+-- 1. Create the role with no extra rights. Several copies of the application can start at the same moment on a
+--    platform that scales out: the copy that loses the race gets "already exists", which is fine.
+SELECT format('DO $do$ BEGIN CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$', :'app_user')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app_user') \gexec
-SELECT format('ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L', :'app_user', :'app_pw') \gexec
+-- 2. Set only the login and the password. The "NO..." attributes are NOT repeated here: a managed database's owner
+--    (for example Neon's) may not change attributes it does not hold itself (BYPASSRLS, REPLICATION), and the
+--    database then refuses the whole statement with "permission denied to alter role".
+SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'app_user', :'app_pw') \gexec
+-- 3. Check instead of assume: if the role has any extra right (for example it was made by hand earlier), stop.
+SELECT 'DO $do$ BEGIN RAISE EXCEPTION ''the restricted role has more privileges than allowed (superuser, CREATEDB, CREATEROLE, BYPASSRLS or REPLICATION): remove them or use another role name''; END $do$'
+FROM pg_roles WHERE rolname = :'app_user' AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication) \gexec
 SQL
+  }
+  # Try up to 3 times: a database that sleeps (scale to zero) or two copies changing the same role at once can fail once.
+  _try=1
+  while :; do
+    _rc=0
+    init_role || _rc=$?
+    [ "$_rc" -eq 0 ] && break
+    [ "$_try" -lt 3 ] || { echo "entrypoint: the restricted role could not be set up (psql exit code ${_rc})" >&2; exit "$_rc"; }
+    echo "entrypoint: role setup failed (try ${_try} of 3), trying again in 3 seconds" >&2
+    _try=$((_try + 1))
+    sleep 3
+  done
   echo "entrypoint: restricted database role is ready"
 fi
 

@@ -88,7 +88,7 @@ mvn spring-boot:run
 | `documentation/SECURITY.md` | controls with their tests, **known limits** |
 | `documentation/TESTING.md` | what is tested, real results, how isolation was proven, what was not tested |
 | `documentation/INSTALLATION.md` | run it and the tests on your computer |
-| `documentation/DEPLOYMENT.md` | what a first real deployment needs, how to build the Docker image, and the test copy that ran on one PC (nothing is hosted by a provider) |
+| `documentation/DEPLOYMENT.md` | what a first real deployment needs, how to build the Docker image, the test copy that ran on one PC, and the test copy on Vercel with a free Neon database (test only, not production) |
 | `documentation/CHANGELOG.md` | what changed and what was fixed |
 
 ## Roadmap (agreed order)

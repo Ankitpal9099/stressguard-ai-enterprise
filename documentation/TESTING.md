@@ -208,9 +208,55 @@ Script `smoke-docker3.sh` (kept outside the repository): own network and contain
 | F (7 wrong settings) | variable name with `;`, name starting with a digit, named variable not set, owner-from-string without a string, `%`-escapes in user or password, unknown sslmode, string without database name | all 7 stop at once with exit code 64 and a clear one-line message |
 | Secrets | the one-time passwords and the JWT secret in all captured logs | 0 occurrences |
 
-**Not tested:** the **encrypted success path** (case E). The PostgreSQL image has no `openssl`, so no test certificate could be made and the run was skipped. That `sslmode=require` really connects with TLS was therefore **not** shown locally. It is shown only if a real managed database that demands TLS accepts the connection (section 4f, if it was run).
+**Not tested:** the **encrypted success path** (case E). The PostgreSQL image has no `openssl`, so no test certificate could be made and the run was skipped. That `sslmode=require` really connects with TLS was therefore **not** shown locally. It was shown later, by the real Neon database (section 4f): the first deploy connected to it with `sslmode=require` through both psql and the JDBC driver.
 
 **Found while checking, not an application bug:** Git inside Docker's build reports `Filename too long` / `loose object ... is corrupt` because the working folder path is about 270 characters, longer than the classic Windows limit of 260. `git fsck --full` with long paths switched on is clean. It affects only image labels.
+
+## 4f. Test copy on Vercel with a Neon database (run 2026-12-26, first deploy failed)
+
+**What was deployed:** the backend image from `backend/Dockerfile`, built by Vercel's Container Runtime (beta, Hobby plan), project `stressguard-api`, with a free Neon database `stressguard-db` (PostgreSQL 18.7, US East) made through Vercel's marketplace. Deployed by hand with `vercel deploy --prod` from the `backend` folder. The Dockerfile needed no change: Vercel's builder accepted `RUN --mount=type=cache` and `COPY --chmod`, and the build took about 44 seconds. Setting values are not written here; the names are listed in `DEPLOYMENT.md` section 6.
+
+**Deploy 1: failed.** The build worked, but every request answered `500 FUNCTION_INVOCATION_FAILED`. The runtime log showed the start-up script stopping with `ERROR: permission denied to alter role` (exit code 3), and in one copy `duplicate key value violates unique constraint "pg_authid_rolname_index"`. Vercel had started three copies at the same moment (`/`, `/favicon.ico`, `/favicon.png`).
+
+**Cause and reproduction.** Two defects in the role step of `entrypoint.sh`:
+
+1. `ALTER ROLE ... NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD ...` repeats attributes the owner may not change when it does not hold them itself. Neon's owner can create roles (CREATEROLE, CREATEDB) but is not a superuser and has no BYPASSRLS or REPLICATION. The database refuses the whole statement.
+2. `CREATE ROLE` was not safe against several copies starting together.
+
+Script `smoke-neon-owner.sh` (kept outside the repository): a throw-away PostgreSQL 16 with an owner that has only CREATEROLE and CREATEDB, connections through the container's own address so that passwords are really checked. **The old script: 8 passed, 7 failed**, with the same two error messages as on Vercel (this also showed that the first version of my test trusted loopback connections and so checked no passwords; that was fixed before the new run).
+
+**Fix:** the step now creates the role without extra rights (safe if it already exists), sets only login and password, **checks** afterwards that the role has none of superuser, CREATEDB, CREATEROLE, BYPASSRLS, REPLICATION and stops with a clear message if it has, and tries up to 3 times.
+
+| Case (Neon-like owner unless stated) | Result with the new script |
+|---|---|
+| A fresh database | role created, no extra rights, can log in with the password; Java started |
+| B second start with a new password | new password works, old one is refused |
+| C five copies start at the same moment | all 5 reach Java; role correct; login works |
+| D role already has CREATEDB | refuses to start (exit 3, Java not started) with `the restricted role has more privileges than allowed ...`, after 3 tries |
+| E superuser owner (local and Render style) | works |
+| F wrong owner password | stops after 3 tries (exit 2), the password is not printed |
+
+**15 of 15 checks passed.** The 222 application tests were not re-run (no application code changed).
+
+**Deploy 2 (with the fix): worked.** Checked through the public link:
+
+| Check | Result |
+|---|---|
+| first request after the deploy (`/actuator/health`) | **200 after 15.5 s** (cold start; log: application started in 17.4 s) |
+| health on a warm copy | 200 in about 0.8 s |
+| Swagger page, OpenAPI description | 200 (30 `/api/v1` paths) |
+| `/api/v1/users` without a token | 401 |
+| wrong login | 401, body says `Invalid e-mail or password` |
+| register with a 3-character password | 400 `WEAK_PASSWORD` |
+| `/actuator/env`, `/metrics`, `/beans` | 401 (only `health` and an empty `info` are public) |
+| HTTPS | valid certificate (curl without `-k`), HSTS, `nosniff`, `X-Frame-Options: DENY` |
+| Flyway in the log | schema at version 6, up to date, no migration needed after the first copy applied them |
+
+**What this proves:** a real managed database that **demands TLS** accepted the connection with `sslmode=require` through psql and through the JDBC driver (with `require` the traffic is encrypted but the server certificate is not checked). The named-variable setting, the owner login from the connection string and the role step all work against Neon.
+
+**Idle behaviour (measured once):** after about 6.5 minutes without any request the next request answered `200` after **19.2 s** (the application had been stopped and started again, and the Neon database may have had to wake as well; the two were not measured separately). The request right after it took 0.3 s. So a visitor who comes after a pause waits about 15 to 20 seconds. One run each; not a statistic.
+
+**Not tested:** any load; real data (none may be put in this copy); backup or restore (Neon's free plan has a short history window; not checked); that the rate limiter counts the visitor and not Vercel's proxy; the account flows through this link (no account was created; nothing was written by the checks above, but this was not looked at in the database); the database's own cold start after a long idle period, apart from what is in the numbers above; Hobby plan terms for a company-named account (not read).
 
 ## 5. How to run
 
