@@ -1,6 +1,6 @@
 # StressGuard AI Enterprise
 
-A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today the backend core (Phase 3) and the database and API for personal wellness data (Phase 5) exist.**
+A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today the backend core (Phase 3), the database and API for personal wellness data (Phase 5) and a first, transparent version of the AI engine (Phase 4) exist.** The AI engine is not connected to the backend yet.
 
 > **Not a medical device.** StressGuard does not diagnose any condition and must never be used to make decisions about employment, pay or discipline. Stress estimates (in later phases) are wellness indicators only.
 
@@ -15,13 +15,15 @@ A platform for **voluntary, consent-based stress monitoring** for individuals an
 | Automated tests | **222 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
 | Stress predictions, baselines, recommendations, notifications, reports, model versions | tables exist, **nothing writes them yet** (later phases) |
 | Frontend (Next.js) | not built |
-| AI engine (Python, PyTorch, XGBoost, SHAP) | not built |
+| AI engine, first version (`ai-engine/`: Python, FastAPI, NumPy): personal baseline, 0-100 wellness index with an exact per-signal explanation, anomaly flags, daily trend with one-day forecast, generic rule-based suggestions | **Built and tested** with made-up data (70 tests). It is a **fixed formula, not a trained model**. Its accuracy on people is **not measured**. It is **not connected to the backend** and stores nothing |
+| Trained models (scikit-learn, XGBoost, PyTorch, SHAP, MLflow) | **not built**: they need labelled data of real people, which does not exist here |
 | Wearables, stress analytics, alerts, consent screens | not built |
 | E-mail sending, password reset, MFA | not built |
-| Docker image of the backend, Kubernetes, CI/CD, monitoring | not built |
+| Docker image of the backend | **Built and smoke-tested on one PC** (`documentation/TESTING.md` 4b-4e). Two **test copies** exist (one PC with a temporary link; Vercel with a free Neon database), no production hosting (`documentation/DEPLOYMENT.md`) |
+| Kubernetes, CI/CD, monitoring | not built |
 | Load test, penetration test | **not done** - so no claim about speed, capacity or being "unhackable" |
 
-**What data exists.** The API can store **summaries that a person sends about themselves** (heart rate, HRV, respiration, skin temperature, EDA, steps; one record per time window), each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. **No stress score is computed yet.** Personal data is private to the person, even inside their company: an administrator, an HR manager or the platform operator cannot read it (enforced by the database and tested). Group views as aggregates are planned, not built.
+**What data exists.** The API can store **summaries that a person sends about themselves** (heart rate, HRV, respiration, skin temperature, EDA, steps; one record per time window), each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. **The backend computes no stress score.** The separate AI engine (`ai-engine/`) can compute a wellness index from such summaries, but nothing sends it data yet and nothing stores its results. Personal data is private to the person, even inside their company: an administrator, an HR manager or the platform operator cannot read it (enforced by the database and tested). Group views as aggregates are planned, not built.
 
 The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives in its own repository and is unchanged. This repository is a fresh start.
 
@@ -45,7 +47,8 @@ Java 21 (Temurin 21.0.13.1), Spring Boot 4.2.1, Spring Security 7.2.1, Hibernate
 
 ```
 stressguard-ai-enterprise/
-├── backend/            Spring Boot application (the only code so far)
+├── backend/            Spring Boot application
+├── ai-engine/          Python AI engine (stateless web service, tests, model card)
 ├── database/init/      first-start script of the local development database
 ├── documentation/      ARCHITECTURE, DATABASE_SCHEMA, SECURITY, API_DOCUMENTATION,
 │                       TESTING, INSTALLATION, DEPLOYMENT, CHANGELOG
@@ -54,7 +57,7 @@ stressguard-ai-enterprise/
 └── README.md
 ```
 
-Other folders of the master plan (frontend, ai-engine, services, infrastructure, monitoring, testing, scripts) are **not created yet** on purpose: an empty folder would look like finished work.
+Other folders of the master plan (frontend, services, infrastructure, monitoring, testing, scripts) are **not created yet** on purpose: an empty folder would look like finished work.
 
 ## Quick start
 
@@ -88,12 +91,14 @@ mvn spring-boot:run
 | `documentation/SECURITY.md` | controls with their tests, **known limits** |
 | `documentation/TESTING.md` | what is tested, real results, how isolation was proven, what was not tested |
 | `documentation/INSTALLATION.md` | run it and the tests on your computer |
-| `documentation/DEPLOYMENT.md` | what a first real deployment needs, how to build the Docker image, the test copy that ran on one PC, and the test copy on Vercel with a free Neon database (test only, not production) |
+| `documentation/DEPLOYMENT.md` | what a first real deployment needs, how to build the Docker image, the test copy that ran on one PC, the backend test copy on Vercel with a free Neon database, and the AI engine test copy on Vercel (test only, not production) |
 | `documentation/CHANGELOG.md` | what changed and what was fixed |
+| `ai-engine/README.md` | the AI engine: what it does, what it does not, how to run it, status against the master prompt |
+| `ai-engine/docs/MODEL_CARD.md` | the model card: method, intended use, what was and was not checked, limits |
 
 ## Roadmap (agreed order)
 
-Phase 3 backend core (done) -> **Phase 5 database and API (done, this state)** -> Phase 4 data pipeline and wearables -> Phase 2 AI engine -> Phase 6 frontend -> Phase 7 analytics and alerts -> Phase 8 security hardening (MFA, encryption, rate limits per person, erasure and export, threat model, scans) -> Phase 9 containers and CI -> Phase 10 monitoring, load tests, launch review. The order may change when the facts change.
+Phase 3 backend core (done) -> Phase 5 database and API (done) -> **Phase 4 AI engine (first version done, this state; next: connect it to the backend, then trained models once real labelled data exists)** -> Phase 2 professional UI and dashboard -> Phase 6 wearable integration -> Phase 7 enterprise administration -> Phase 8 security and privacy (MFA, encryption, rate limits per person, erasure and export, threat model, scans) -> Phase 9 automated testing and performance -> Phase 10 cloud and on-premise deployment. The order may change when the facts change. (Phase numbers follow the master prompt.)
 
 ## Rules this project follows
 

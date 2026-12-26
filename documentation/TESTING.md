@@ -1,4 +1,4 @@
-# Testing (Phase 3 and Phase 5)
+# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7)
 
 Everything on this page comes from real runs on the development PC (Windows 11, JDK 21, Docker Desktop, PostgreSQL 16 in a container). Nothing is estimated. At the end there is a list of what was **not** tested.
 
@@ -284,3 +284,107 @@ Test reports are written to `backend/target/surefire-reports`.
 - **Memory under load**: 374 MiB of 512 MiB were used after a handful of requests. Nobody measured it with many users or with the retention job running on large tables.
 - **A real client address behind a proxy**: not tested (known limit 12 in `SECURITY.md`).
 - **Code coverage** was not measured, so there is no coverage percentage. The tests were designed around the endpoint list and the security rules, not around a coverage number.
+
+## 7. AI engine (Phase 4, first version; run 2026-12-26)
+
+Real runs on the development PC (Windows 11, Python 3.12.10, numpy 2.5.5, fastapi 0.168.0, pydantic 2.14.4, pytest 9.2.0). No database, no network, no real device, no real person. The data is **made up** by `ai-engine/tests/simulation.py` and labelled `SIMULATED` (two tests label made-up data `MEASURED` or `USER_ENTERED` on purpose, to exercise the real-data branch of the code).
+
+**What these tests can and cannot show.** They show that the code does what its documentation says. They say **nothing** about how right the engine is about real people. That has not been measured.
+
+### 7a. Result
+
+```
+python -m pytest   (in ai-engine)
+70 passed
+```
+
+| File | Tests | What it proves |
+|---|---:|---|
+| `test_units.py` | 32 | field ranges are the backend's ranges; time zones are required; a gap cannot carry values; unknown fields are refused; a row exactly as the backend returns it is accepted and its `id`, `deviceId`, `receivedAt` change nothing and are never repeated; the baseline resists extreme values, has a floor and needs enough values and enough days; each signal moves the index in the right direction (lower HRV and lower skin temperature raise it); one wild value is capped; the index is bounded and increasing; weights add up to 1; trend finds a rising pattern, calls a flat one stable and refuses with too few days; suggestions never contain a number and a HIGH result points to a professional; the model card claims no validation |
+| `test_engine.py` | 24 | end to end: calm person gets LOW; stronger injected episodes give higher indices; the explanation adds up exactly to the combined deviation; **no number** with too short a baseline, too few days, movement, only gaps, only low-quality readings, or typed-in-only history; movement and gaps cannot hide each other; movement and typed-in values stay out of the baseline; unknown activity lowers confidence and says so; SIMULATED and MEASURED are never mixed; the current window never leaks into the baseline; same input, same answer; input not changed; `asOf` ignores later records; more signals and a longer baseline raise confidence; a missing signal is listed as not used; single-signal and combination anomalies |
+| `test_api.py` | 11 | health and model card public; analyze needs the key and fails closed without one (also with a too short key); response shape in camelCase; validation errors name the field but never repeat the value; mixed sources give 422; not enough data gives 200 with a reason and no number; request ids; one error shape; oversized body gives 413; **the log never contains measured values or the key**; OpenAPI published |
+| `test_packaging.py` | 3 | the two dependency lists (Vercel reads `pyproject.toml`, the Docker image reads `requirements.txt`) carry exactly the same pins; the packages the engine imports are listed; the Vercel entrypoint is the real application. Added after the first live deploy found a problem (section 7f) |
+
+### 7b. How the first runs went (honest history)
+
+- First full run: **1 failure**, a mistake in my test (`asOf` pointed at a moment with no readings, and the engine correctly answered `NO_CURRENT_DATA`). Test corrected, and extended to check that case too.
+- Second run: **1 failure**, again my test: it tried to build a record of 3,465 bpm, which the engine's own range check (the backend's range, 20 to 250) refused. Test changed to the largest accepted value, 250 bpm.
+- Then 65 tests passed.
+- **A real defect found while writing these documents, not by a test:** the engine's schema refused the fields `id`, `deviceId` and `receivedAt` that the backend's rows carry, so a row passed through unchanged would have been rejected with 400. Fixed (the three fields are accepted and ignored) and covered by a test. 67 tests passed; 3 more were added later (section 7f), 70 in total.
+
+### 7c. Mutation check: can the tests actually fail?
+
+Twelve deliberate breaks, one at a time, each in a throw-away copy (`scratchpad` script, not part of the repository):
+
+| Break | Caught by |
+|---|---|
+| HRV direction flipped | `test_at_the_baseline_the_index_is_low_and_directions_are_right` |
+| typed-in values allowed into the baseline | `test_typed_in_values_never_enter_the_baseline` |
+| movement not removed from the baseline | `test_movement_in_history_is_kept_out_of_the_baseline` |
+| simulated and measured allowed to mix | `test_mixed_sources_are_refused_with_422` |
+| no refusal while the person is moving | `test_movement_means_no_estimate` |
+| current window leaks into the baseline | `test_the_current_window_never_leaks_into_the_baseline` |
+| confidence always 1 | `test_unknown_activity_is_allowed_but_lowers_confidence_and_says_so` |
+| wrong API key accepted | `test_analyze_needs_the_key_and_fails_closed_without_one` |
+| validation errors repeat the submitted value | `test_an_invalid_request_names_the_field_but_never_repeats_the_value` |
+| gaps counted as readings | `test_gaps_do_not_hide_movement` (**missed on the first run**: gaps carry no values, so they cannot change the score, but they dilute the movement check; this test was added and the break is now caught) |
+| model card claims clinical validation | `test_health_and_model_card_are_public_and_honest` |
+| minimum baseline size removed | `test_baseline_needs_enough_values_and_enough_days` |
+
+First run 11 of 12 caught, second run **12 of 12**.
+
+### 7d. The real server, called over HTTP (one run, one PC)
+
+The engine was started as a real server (`uvicorn`, port 8765, a random 64-character key that was never printed) and called with Python's `urllib`, then stopped. 11 checks, all passed, plus a check that the key never appeared in the server's output:
+
+- `/health` 200 `UP`, `analysis: READY`; no `Server` header; `Cache-Control: no-store`; `X-Content-Type-Options: nosniff`; `X-Request-Id` present.
+- `/v1/model` public; `clinicallyValidated: false`; `accuracy: not measured`.
+- `/v1/analyze` without key and with a wrong key: 401.
+- Three analyses of made-up people with 1,215 records each (8 days of resting history plus 15 minutes): calm **18.7 (LOW)**, confidence 0.86; injected half-episode **82.9 (HIGH)**, confidence 0.76, 1 anomaly; injected full episode **97.5 (HIGH)**, confidence 0.73, 4 anomalies. All three labelled `SIMULATED`. Each answered in 38 to 57 ms (one request at a time; **this is not a load test**). The request was 362 KiB.
+- 30 records only: 200 `INSUFFICIENT_DATA`, `prediction: null`, reason `BASELINE_NOT_READY`.
+- A heart rate of 999.5: 400, and the value is not in the answer. SIMULATED mixed with MEASURED: 422.
+
+### 7e. How the code behaves on made-up people (`evaluation/simulated_sensitivity.py`, 200 people, deterministic)
+
+**Not accuracy.** The episode size and the noise are numbers I invented. The invented world is tidy: noise is independent from minute to minute, so a 15-minute median is much more exact than a real one. A 0 % false-alarm rate here is an artefact of that.
+
+| Condition | Result |
+|---|---|
+| Calm person | 100 % LOW (index median 12.8, 5th to 95th percentile 9.6 to 16.3); 0 % anomalies; trend STABLE 94 %, RISING 2.5 %, FALLING 3.5 % (the 6 % wrong trend labels come from day-to-day noise: the trend threshold is 1 index point per day) |
+| Injected episode, strength 0.10 / 0.25 / 0.50 / 1.00 | labelled MODERATE or HIGH in 0 % / 92.5 % / 100 % / 100 % (HIGH: 0 % / 0 % / 98 % / 100 %). **The index is very jumpy**: nothing at 0.10, almost everybody at 0.25 |
+| Only heart rate available (strength 0.5) | still detected 100 %, but mean confidence only 0.16 |
+| Heart rate + HRV only | mean confidence 0.48 |
+| Noise twice as large | detection 99.5 %; confidence 0.86 (confidence does **not** drop with noisier signals; it measures data sufficiency, not signal noise) |
+| Baseline of only 4 days | mean confidence 0.48 |
+| "Off day" without any stress, every signal 0.5 / 1.0 / 1.5 normal spreads away from usual | MODERATE or HIGH in 0 % / 5.5 % / 12 %; HIGH in 0 % / 0 % / 1 %; an anomaly flag in 0 % / 0 % / 21 % |
+
+What this tells us: the code finds a change that is built into the made-up data, refuses when the data is thin, and starts to give false alarms when a whole day is simply different from usual. It does **not** tell us how often a real person's index is right.
+
+### 7f. The live copy on Vercel (run 2026-12-26; two deploys failed first)
+
+`https://stressguard-ai-engine.vercel.app`, checked over the internet with the same script as 7d (a key made in the same shell session, never printed, never saved). **15 checks, all passed** on the third deploy:
+
+- `/health` 200 `UP`, `analysis: READY`; HTTPS with HSTS; `Cache-Control: no-store`; `X-Content-Type-Options: nosniff`; `X-Request-Id`.
+- `/v1/model` public, not clinically validated, accuracy not measured; `/openapi.json` served.
+- `/v1/analyze` without a key and with a wrong key: 401.
+- The same three made-up people as on the PC: **18.68 (LOW), 82.91 (HIGH), 97.46 (HIGH)**, confidence 0.86 / 0.76 / 0.73, all labelled `SIMULATED`. The numbers match the PC to the second decimal, so Vercel's Linux runtime (python3.12, the pinned library versions) computes the same results as Windows for these three cases.
+- 30 records only: 200 `INSUFFICIENT_DATA`, no number. Heart rate 999.5: 400, value not echoed. SIMULATED mixed with MEASURED: 422. Unknown path: 404 in the standard error shape.
+- **Speed (one run each, from this PC to Vercel's Mumbai region, not a load test):** the first request after a new deploy took 0.5 s; a plain `/health` took 250 to 330 ms (mostly the network and the TLS handshake); an analysis of 1,215 records (362 KiB sent) took 1.2 to 1.4 s round trip. A **cold start after a long idle period was not measured** (the engine had been idle only about 2 minutes when tried).
+- **Runtime logs** (Vercel's own log of the live deployment, 4 analysis records): each line holds a request id, the number of records and the status. No measured value, no key.
+
+What went wrong first, in order:
+
+1. **Deploy 1 failed at the build**: "No FastAPI entrypoint found". Vercel had chosen its Python runtime, not the Dockerfile, and wanted to know where the application object is. Fixed with `pyproject.toml` (`[tool.vercel] entrypoint`).
+2. **Deploy 2 built in 6 s but every request returned a 500** (`FUNCTION_INVOCATION_FAILED`). The runtime log said `No module named 'fastapi'`: once `pyproject.toml` exists, Vercel ignores `requirements.txt`, so nothing was installed. The broken copy was public and answered 500 to every request until deploy 3 replaced it (a few minutes). The check script found the failure at once.
+3. **Fixed** by listing the pinned dependencies in `pyproject.toml`, and `tests/test_packaging.py` (3 tests) now fails if that list and `requirements.txt` ever differ.
+
+### 7g. NOT tested (do not assume it works)
+
+- **Anything about real people**: accuracy, sensitivity, specificity, calibration of the 0 to 100 scale and the three levels, bias between groups, different sensors. No labelled data exists.
+- **Load and performance**: one request at a time on one PC. No concurrency, no memory measurement, no limit for the largest request (20,000 records) was run.
+- **The Dockerfile** was never built, not even once: the base image `python:3.12-slim` is not on this PC and was not downloaded without asking. The live copy does **not** use it (Vercel's Python runtime runs the code), so the live check says nothing about the image.
+- **The connection to the backend**: it does not exist. No consent check happens, nothing is stored.
+- **Per-user authentication**: there is one shared key. Key rotation was not tested. The live key cannot be read back (nobody holds it); using the engine for real needs a new key on both sides.
+- **Cold start after a long pause, free-plan limits, abuse** (no rate limit, wrong keys are accepted as requests), and **Vercel's Python runtime under concurrency**: not tested.
+- **Other Python or library versions**: only the exact versions listed in `requirements.txt` were used.
+- **Code coverage** was not measured.

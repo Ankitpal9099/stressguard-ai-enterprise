@@ -1,0 +1,17 @@
+# Used by Vercel's Python runtime. When this file exists Vercel reads the dependencies from HERE, not from
+# requirements.txt, and it needs to be told where the application object is.
+# The Dockerfile uses requirements.txt. tests/test_packaging.py fails if the two lists disagree.
+[project]
+name = "stressguard-ai-engine"
+version = "1.0.0"
+description = "Stateless wellness-indicator engine of StressGuard (not a medical device)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.5",
+  "fastapi==0.168.0",
+  "starlette==1.10.0",
+  "pydantic==2.14.4",
+]
+
+[tool.vercel]
+entrypoint = "stressguard_ai.api:app"

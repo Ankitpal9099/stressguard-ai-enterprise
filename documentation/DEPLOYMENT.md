@@ -1,8 +1,8 @@
-# Deployment (Phase 3 and Phase 5)
+# Deployment (Phase 3 and Phase 5; the AI engine test copy is section 7)
 
 **Honest status:** a **local development database** (`docker-compose.yml`) and a **Dockerfile for the backend** (`backend/Dockerfile`, tested once on one PC, see `TESTING.md` section 4b) are provided. There are **no** Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
-**There is no production hosting.** What exists since 2026-12-26 are two **test copies**: one that ran on one PC with a temporary public link (section 5), and one on **Vercel with a free Neon database** (section 6, `https://stressguard-api.vercel.app`). A Render Blueprint exists but was **never applied** (section 4). The hosting decision for real use (budget, provider, region, backup) is still open. **No real personal data may be put in either test copy.**
+**There is no production hosting.** What exists since 2026-12-26 are three **test copies**: the backend on one PC with a temporary public link (section 5), the backend on **Vercel with a free Neon database** (section 6, `https://stressguard-api.vercel.app`), and the **AI engine on Vercel** (section 7, `https://stressguard-ai-engine.vercel.app`; it is not connected to the backend). A Render Blueprint exists but was **never applied** (section 4). The hosting decision for real use (budget, provider, region, backup) is still open. **No real personal data may be put in either test copy.**
 
 ## 1. What exists
 
@@ -16,6 +16,7 @@
 | `backend/docker/entrypoint.sh` | start-up script of the image: builds the JDBC URL from a platform's connection string, and (only when asked) creates the restricted database role. Then starts Java |
 | `backend/.vercelignore` | what the Vercel command-line tool must not upload (it does not read `.dockerignore`): `target/`, `.git/`, `.env*`, logs, tests |
 | `render.yaml` | Render Blueprint for a **test copy** (database, web service, generated secrets). See section 4 |
+| `ai-engine/pyproject.toml`, `ai-engine/.vercelignore`, `ai-engine/Dockerfile` | the AI engine's Vercel entrypoint and dependency list, upload filter, and (never built) container image. See section 7 |
 
 ### The Docker image (tested once, locally)
 
@@ -153,3 +154,33 @@ What it is and is not:
 - **No real personal data.** No backup, no monitoring, no alerting, no load test, no restore test. The Neon integration, Hobby terms for a company-named account, and "Container Runtime" beta status are open points before anything beyond a demo.
 
 To take it down: delete the project `stressguard-api` in the Vercel dashboard (Settings, Delete Project) and delete the Neon resource `stressguard-db` (Storage tab). Deleting the resource deletes the database and its data.
+
+## 7. AI engine test copy on Vercel (what exists now, 2026-12-26)
+
+**Link:** `https://stressguard-ai-engine.vercel.app`. It is **public**. Results of the checks: `TESTING.md` section 7f.
+
+How it is built:
+
+- **Vercel project** `stressguard-ai-engine` (Hobby plan, same team as the backend copy), deployed **by hand** from the `ai-engine` folder with `vercel deploy --prod --yes`. Not connected to GitHub: a push does not deploy.
+- **Runtime: Vercel's own Python runtime (python3.12), not the Dockerfile.** Vercel's tool saw Python and FastAPI files and chose it by itself. That needed two things: `ai-engine/pyproject.toml` with `[tool.vercel] entrypoint = "stressguard_ai.api:app"`, and the pinned dependencies **inside `pyproject.toml`**, because once that file exists Vercel **ignores `requirements.txt`**. `tests/test_packaging.py` fails if the two lists disagree.
+- **How it went:** deploy 1 failed at the build ("No FastAPI entrypoint found"). Deploy 2 built in 6 s but **every request crashed** (`No module named 'fastapi'`, seen in the runtime logs): Vercel had installed nothing. Deploy 3 works.
+- **The Dockerfile is not used here and was never built**: the base image `python:3.12-slim` is not on the PC and was not downloaded without asking. It is for other hosting and is untested.
+
+Settings (production; **names only**):
+
+| Name | Purpose |
+|---|---|
+| `STRESSGUARD_AI_API_KEY` | random, 64 hex characters, made for this copy only, stored as a Vercel secret value. It was **not saved anywhere else and cannot be read back**. Nobody holds it now |
+| `PORT` | `8080`, added by mistake: the Python runtime does not use it. Vercel's tool will not remove it without a human's approval (harmless) |
+
+What is public: `/health`, `/v1/model`, `/docs`, `/openapi.json`. `POST /v1/analyze` needs the key. **To call it for real** (for example from the backend later) a **new key** must be generated and set in both places.
+
+What it is and is not:
+
+- It has **no database and stores nothing.** The runtime logs hold only a request id, the number of records and the status (checked in the real logs: no measured values, no key).
+- **No real personal data may be sent to it.** The backend is not connected, no consent check exists, and the engine's accuracy on people is unknown.
+- **Cost:** Vercel Hobby, $0, no card. What happens when a free limit is used up was **not checked**.
+- **Cold start and speed:** see `TESTING.md` 7f (measured once). A scheduled "keep warm" call was not set up.
+- **No rate limit.** Anyone can send requests with wrong keys and use up free CPU hours (a 256-bit key cannot be guessed). No load test. Hobby terms for a company-named account were not read.
+
+To take it down: delete the project `stressguard-ai-engine` in the Vercel dashboard (Settings, Delete Project). There is nothing else to delete.

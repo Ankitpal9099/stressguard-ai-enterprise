@@ -1,4 +1,4 @@
-# Architecture (Phase 3 backend core, Phase 5 database and API)
+# Architecture (Phase 3 backend core, Phase 5 database and API, Phase 4 AI engine)
 
 This document describes what **exists today**. Things planned for later phases are marked *planned*.
 
@@ -6,13 +6,14 @@ This document describes what **exists today**. Things planned for later phases a
 
 | Built and tested | Not built yet |
 |---|---|
-| Phase 3: Java backend core: accounts, organisations, branches, departments, people, six roles, audit log | Frontend (Next.js), AI engine (Python), wearables (device apps), stress analytics, alerts |
+| Phase 3: Java backend core: accounts, organisations, branches, departments, people, six roles, audit log | Frontend (Next.js), trained models, wearables (device apps), stress analytics in the backend, alerts |
 | Phase 3: PostgreSQL schema with row-level security | TimescaleDB, Redis, MinIO |
 | Phase 3: login, refresh-token rotation, password change, invitations | MFA, e-mail sending, password reset |
 | Phase 5: all 16 tables of the specification, consent, devices, biometric summary ingestion (validated, paged, filtered), retention job, one error format, OpenAPI contract tests | Writers for predictions, baselines, recommendations, notifications, reports and model versions (the tables exist; their phases fill them) |
-| OpenAPI description, health check | Docker image of the backend, Kubernetes, CI pipeline, Prometheus/Grafana |
+| OpenAPI description, health check | Kubernetes, CI pipeline, Prometheus/Grafana |
+| Phase 4: AI engine, first version (section 8): a separate, stateless Python service with a transparent formula | Connection to the backend (the backend does not call it, nothing is stored), trained models, SHAP, MLflow |
 
-**What data exists.** The API stores **summaries** that a person or one of their devices sends: heart rate, HRV, respiration, skin temperature, EDA, steps, each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. No stress score is computed yet (Phase 4), nobody has connected a real wearable to this API yet (the tests send records they made up, labelled as such), and no role can read another person's data.
+**What data exists.** The API stores **summaries** that a person or one of their devices sends: heart rate, HRV, respiration, skin temperature, EDA, steps, each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. The backend computes no stress score; the separate AI engine can (section 8) but is not connected to it yet. Nobody has connected a real wearable to this API yet (the tests send records they made up, labelled as such), and no role can read another person's data.
 
 ## 2. Style: modular monolith
 
@@ -118,3 +119,25 @@ Spring Boot 4.2.1, Spring Security 7.2.1, Hibernate 7.4.18, Flyway 12.11.0, Post
 - It has **not been load-tested**, so there is no statement about how many users it serves. The ingestion endpoint (up to 1000 records per request, one transaction) and the retention statement have only been run on test-sized data.
 - It runs as **one instance**. The rate limiter keeps its counters in that instance's memory; running several instances needs a shared store (Redis, planned).
 - It is **not a medical device**. Nothing here diagnoses anything or supports employment decisions.
+
+## 8. AI engine (Phase 4, first version)
+
+A **separate Python service** (`ai-engine/`), not a module of the Java application.
+
+```
+(later)  Java backend  --- records of ONE person, only with consent --->  AI engine  (stateless)
+         Java backend  <--- index, explanation, anomalies, trend -------  AI engine
+         Java backend  --- would store the result (migration + writers not built) ---> PostgreSQL
+```
+
+| Decision | Reason |
+|---|---|
+| Separate service in Python, stateless | The data science ecosystem is Python. The engine holds no data, reads no database and writes no file, so it can be restarted, copied or removed without loss, and it cannot leak what it never stores. The backend stays the only owner of personal data, consent checks and row-level security |
+| The caller sends the records | The engine cannot check consent. The backend must send a person's records only when `BIOMETRIC_PROCESSING` consent is active (not built yet) |
+| Same field names and ranges as the backend API | Rows pass through unchanged; `id`, `deviceId` and `receivedAt` are accepted and ignored |
+| A fixed, transparent formula first, not a trained model | There is no labelled data of real people. A model trained on made-up data would look clever and prove nothing. The formula has an exact explanation, needs no training and says "not enough data" instead of guessing |
+| `INSUFFICIENT_DATA` is a normal answer (HTTP 200, `prediction: null`, reasons) | A missing number must never be filled with an invented one |
+| One shared API key (`X-Api-Key`), fail closed | Simple service-to-service protection. It is **not** per-user authentication, and the key is shared by every caller. Without a configured key the endpoint answers 503 |
+| Measured values never in logs or error messages | Biometric data is private by default |
+
+Method, limits and checks: `ai-engine/README.md` and `ai-engine/docs/MODEL_CARD.md`. The tables `stress_predictions`, `user_baselines` and `model_versions` stay empty: the migration that would give the application role `INSERT` on them, the writers and the client are the next step, not done.

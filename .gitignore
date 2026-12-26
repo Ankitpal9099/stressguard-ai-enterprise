@@ -37,3 +37,6 @@ __pycache__/
 
 # Vercel command-line tool: link to the project (ids), never committed
 .vercel/
+
+# Python test cache (AI engine)
+.pytest_cache/

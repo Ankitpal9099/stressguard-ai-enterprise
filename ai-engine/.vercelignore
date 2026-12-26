@@ -1,0 +1,18 @@
+# The Vercel command-line tool does NOT read .dockerignore, so this file does the same job.
+# Keep it in step with .dockerignore.
+tests/
+docs/
+.pytest_cache/
+__pycache__/
+*.pyc
+.venv/
+.git/
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+requirements-dev.txt
+README.md
+pytest.ini
+evaluation/

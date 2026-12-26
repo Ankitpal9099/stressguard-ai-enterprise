@@ -23,14 +23,14 @@ PostgreSQL 16. The schema is owned by Flyway migrations in `backend/src/main/res
 | 6 | `permissions` | V1, V3 | no (reference data) |
 | 7 | `devices` | V4 | yes (Phase 5) |
 | 8 | `biometric_records` | V4 | yes (Phase 5) |
-| 9 | `stress_predictions` | V4 | **no** - the AI engine arrives in Phase 4 |
-| 10 | `user_baselines` | V4 | **no** - Phase 4 |
+| 9 | `stress_predictions` | V4 | **no** - the AI engine (Phase 4) exists but is stateless and not connected to the backend |
+| 10 | `user_baselines` | V4 | **no** - same (the engine returns baselines, nothing stores them yet) |
 | 11 | `wellness_recommendations` | V4 | **no** - Phase 6 |
 | 12 | `notifications` | V4 | **no** - Phase 6 |
 | 13 | `reports` | V4 | **no** - Phase 7 |
 | 14 | `audit_logs` | V1 | yes |
 | 15 | `consent_records` | V4 | yes (Phase 5) |
-| 16 | `model_versions` | V4 | **no** - Phase 4 |
+| 16 | `model_versions` | V4 | **no** - same (the engine publishes its model card at `GET /v1/model`, nothing stores it yet) |
 
 The tables nothing writes yet are real, constrained and protected (policies, foreign keys, indexes, tests), but the application role has only `SELECT` on them. The migration of the phase that starts writing a table adds the privilege together with its tests. There is no endpoint and no dummy data for them, on purpose.
 
@@ -161,7 +161,7 @@ All primary keys are `uuid` (the audit log and the consent log use a `bigint` id
 | `roles` | `SUPER_ADMIN`, `ORG_ADMIN`, `BRANCH_MANAGER`, `HR_MANAGER`, `EMPLOYEE`, `INDIVIDUAL` |
 | `permissions` | 20 permission codes (for example `USER_CREATE`, `AUDIT_READ_ORG`, `BIOMETRIC_WRITE_OWN`) |
 | `role_permissions` | which role has which permission |
-| `model_versions` | one row per trained model with its model card: algorithm, intended use, training data, metrics, limitations, `clinically_validated` (only allowed with a `validation_reference`), at most one `ACTIVE` version per model name. No personal data, so no `org_id`. Empty until Phase 4 |
+| `model_versions` | one row per trained model with its model card: algorithm, intended use, training data, metrics, limitations, `clinically_validated` (only allowed with a `validation_reference`), at most one `ACTIVE` version per model name. No personal data, so no `org_id`. Empty: nothing writes it yet |
 
 ### Tenant tables of Phase 3 (all have row-level security, enabled and forced)
 
@@ -183,8 +183,8 @@ All primary keys are `uuid` (the audit log and the consent log use a `bigint` id
 | `consent_records` | **append-only**. One row per decision: `purpose`, `granted`, `policy_version`, `ip`. The newest row per person and purpose is the current state. Triggers refuse UPDATE, DELETE and TRUNCATE for every role, the owner included |
 | `biometric_records` | One row = one **summary** of one window (`recorded_at` is the start, `window_seconds` 1 to 3600, normally 60). Every measure may be empty, because devices differ: heart rate, HRV (RMSSD), respiration rate, skin temperature, EDA, steps; plus `quality_score` and `received_at`. `source` says where it came from (see below) |
 | `biometric_daily_summaries` | What remains of a day after the raw rows expired: one row per person, UTC day and source (`sample_count`, averages, heart-rate min and max, steps total). Never mixes sources. Written and expired only by the retention job |
-| `stress_predictions` | `stress_index` 0 to 100 (a **wellness indicator, not a medical measurement**), `level` LOW / MODERATE / HIGH, `confidence`, `data_basis` MEASURED / USER_ENTERED / SIMULATED / MIXED, `model_version_id`, `explanation` jsonb. Empty until Phase 4 |
-| `user_baselines` | one row per person and metric (mean, standard deviation, sample count, window). Empty until Phase 4 |
+| `stress_predictions` | `stress_index` 0 to 100 (a **wellness indicator, not a medical measurement**), `level` LOW / MODERATE / HIGH, `confidence`, `data_basis` MEASURED / USER_ENTERED / SIMULATED / MIXED, `model_version_id`, `explanation` jsonb. Empty: nothing writes it yet |
+| `user_baselines` | one row per person and metric (mean, standard deviation, sample count, window). Empty: nothing writes it yet |
 | `wellness_recommendations` | `category` (BREATHING, BREAK, MOVEMENT, SLEEP, HYDRATION, SOCIAL, OTHER), `title`, `body`, `origin` RULE_BASED / MODEL / MANUAL, optional link to the prediction it is based on, `status`. Empty until Phase 6 |
 | `notifications` | `type`, `title`, `body`, `channel` IN_APP / EMAIL / PUSH, `status` UNREAD / READ / DISMISSED. The text must never contain a biometric value (a rule for the code that will write it; the database does not check it). Empty until Phase 6 |
 | `reports` | `requested_by`, type PERSONAL_SUMMARY / TEAM_AGGREGATE / ORG_AGGREGATE, optional branch or department scope, period, `group_size`, `result` jsonb. Empty until Phase 7 |

@@ -1,4 +1,4 @@
-# API documentation (Phase 3 and Phase 5)
+# API documentation (Phase 3 and Phase 5; the AI engine API is at the end)
 
 Base path: `/api/v1`. All bodies are JSON. The machine-readable description (OpenAPI 3) is served by the running application:
 
@@ -181,3 +181,21 @@ $body = @{ accountType = "ORGANIZATION"; displayName = "Test Admin"; email = "ad
 $auth = Invoke-RestMethod -Method Post -Uri "$base/auth/register" -ContentType "application/json" -Body $body
 Invoke-RestMethod -Uri "$base/auth/me" -Headers @{ Authorization = "Bearer $($auth.accessToken)" }
 ```
+
+## AI engine API (Phase 4, a separate service)
+
+The AI engine is **not** part of the 42-endpoint backend API above and has its own address. It has three endpoints; details and the method are in `ai-engine/README.md`. It is interactive at `/docs` and described at `/openapi.json`.
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /health` | none | status, model name and version, whether analysis is configured |
+| `GET /v1/model` | none | the model card |
+| `POST /v1/analyze` | header `X-Api-Key` (one shared key from the environment; without a configured key: `503`) | one analysis of one person's records |
+
+**Request:** `records` (1 to 20,000; same field names and ranges as `POST /biometrics` above; `recordedAt` needs a time zone; a row as the backend returns it, with `id`, `deviceId`, `receivedAt`, is accepted and those fields are ignored), optional `windowMinutes` (5 to 120, default 15) and `asOf`.
+
+**Answer** (`200`): `status` (`OK` or `INSUFFICIENT_DATA`), `reasons`, `model`, `prediction` (`stressIndex` 0 to 100, `level`, `confidence`, `dataBasis`, `inputRecordCount`, `windowStart`, `windowEnd`, `explanation`), `baselines`, `anomalies`, `trend` (with `forecast`), `recommendations` (always `origin: RULE_BASED`), `dataQuality`, `disclaimer`. `prediction` is `null` when the data is not enough, and `reasons` says why.
+
+**Errors** (same shape as the backend: `detail`, `status`, `title`, `code`, `requestId`, `timestamp`): `400 VALIDATION_FAILED` (names the field, never repeats the value), `401 UNAUTHORIZED`, `413 PAYLOAD_TOO_LARGE` (about 4 MB), `422 MIXED_SOURCES` (SIMULATED sent together with MEASURED or USER_ENTERED), `503 AUTH_NOT_CONFIGURED`, `500 INTERNAL_ERROR`.
+
+`stressIndex` is a wellness indicator relative to the person's own resting baseline. It is not a medical measurement, and `confidence` is data sufficiency, not the probability of being right.

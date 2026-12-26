@@ -2,6 +2,44 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - AI engine, first version (Phase 4) (2026-12-26)
+
+### Added
+
+- `ai-engine/`: a **separate, stateless Python service** (FastAPI, NumPy). `POST /v1/analyze` takes one person's summary records (same field names and ranges as the backend) and returns a 0 to 100 **wellness index relative to the person's own resting baseline**, a per-signal explanation that adds up exactly, a confidence value (data sufficiency, not a probability), anomaly flags (one signal; unusual combination), a daily trend with a one-day forecast and generic rule-based suggestions. `GET /health` and `GET /v1/model` (the model card) are public. Without a configured `STRESSGUARD_AI_API_KEY` the analysis endpoint answers 503.
+- It is a **fixed, documented formula, not a trained model.** Nothing was fitted to any data. Its accuracy on people is **not measured** and it is not clinically validated; the model card says so and is part of every answer.
+- It refuses instead of guessing: no number when the personal baseline has fewer than 100 resting values or fewer than 3 days, when the person was moving, or when the window has too few usable readings. Gaps are never filled, typed-in values never enter the baseline, SIMULATED is never mixed with MEASURED or USER_ENTERED, low-quality readings are ignored and counted.
+- 70 tests (`python -m pytest`), a 12-break mutation check (12 of 12 caught on the second run), a check of the real server over HTTP, and `evaluation/simulated_sensitivity.py` (how the code behaves on made-up people, **not** accuracy). `TESTING.md` section 7.
+- `ai-engine/Dockerfile` (python:3.12-slim, user 10001, health check), `.dockerignore`, `.vercelignore`, pinned `requirements.txt`. Not built locally (the base image is not on the PC).
+- A **test copy on Vercel**: `https://stressguard-ai-engine.vercel.app` (Hobby plan, Vercel's Python runtime, no database, deployed by hand with `vercel deploy --prod --yes` from `ai-engine`; not connected to GitHub). 15 checks over the internet passed, and its results match the PC's to the second decimal for the three made-up people (`TESTING.md` 7f, `DEPLOYMENT.md` section 7). `ai-engine/pyproject.toml` (Vercel entrypoint and dependency list) and `tests/test_packaging.py` (3 tests: the two dependency lists must agree).
+- `ai-engine/README.md` (status against the master prompt), `ai-engine/docs/MODEL_CARD.md`, `ARCHITECTURE.md` section 8, `API_DOCUMENTATION.md` (AI engine section), `TESTING.md` section 7.
+
+### Fixed
+
+- The README roadmap named Phase 4 "data pipeline and wearables" and Phase 2 "AI engine". The master prompt says Phase 2 is the professional UI and dashboard, Phase 4 the Python AI/ML engine and Phase 6 wearable integration. The roadmap now follows the master prompt.
+- Found before release: the engine's schema refused `id`, `deviceId` and `receivedAt`, which every row of the backend's list endpoint carries. They are now accepted and ignored.
+- Two failed deploys on the way to the live copy: the first stopped at the build (Vercel needed the entrypoint), the second built but answered every request with 500 because Vercel ignores `requirements.txt` once `pyproject.toml` exists (nothing was installed). Cause found in the runtime logs, fixed, and guarded by `tests/test_packaging.py`.
+
+### Not built (and why)
+
+- Trained models (scikit-learn, XGBoost, PyTorch), SHAP, MLflow: they need labelled data of real people, which does not exist, and extra downloads. A model trained on made-up data would prove nothing.
+- Sleep and user-reported stress as inputs: the data model has no such fields.
+- Model performance tracking: there is nothing to track without labels.
+- The connection to the backend: no client, no consent check, no migration giving the application role `INSERT` on `stress_predictions`, `user_baselines`, `model_versions`; those tables stay empty.
+
+### Found, not fixed
+
+- In the made-up test world the index is jumpy: a quarter-size injected change is already labelled MODERATE or HIGH for 92.5 % of made-up people, and a calm person whose whole day is 1.5 normal spreads off is labelled MODERATE or HIGH 12 % of the time. The thresholds have never been checked against real data.
+- Confidence does not fall when the signals get noisier.
+- About 6 % of calm made-up people get a RISING or FALLING trend label from day-to-day noise.
+- One shared API key, not per-user authentication. The live key was stored only in Vercel and cannot be read back, so nobody can call `/v1/analyze` on the live copy until a new key is made and set in both places.
+- The live copy has no rate limit and a cold start after a long pause was not measured. An unused `PORT=8080` setting remains on the Vercel project (Vercel's tool would not remove it without a human's approval).
+- The Dockerfile has never been built.
+
+### Not changed
+
+- The backend and its 222 tests were not touched.
+
 ## Unreleased - Docker image for the backend (2026-12-26)
 
 ### Added
