@@ -86,11 +86,14 @@ public final class Database {
     /** Tells the database who is asking, the way the application's connection wrapper does. */
     public static void asContext(Connection c, Map<String, String> settings) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT set_config('app.org', ?, false), set_config('app.platform', ?, false),"
-                + " set_config('app.login_email', ?, false), set_config('app.lookup_hash', ?, false)")) {
+                + " set_config('app.login_email', ?, false), set_config('app.lookup_hash', ?, false),"
+                + " set_config('app.user', ?, false), set_config('app.job', ?, false)")) {
             ps.setString(1, settings.getOrDefault("org", ""));
             ps.setString(2, settings.getOrDefault("platform", ""));
             ps.setString(3, settings.getOrDefault("login_email", ""));
             ps.setString(4, settings.getOrDefault("lookup_hash", ""));
+            ps.setString(5, settings.getOrDefault("user", ""));
+            ps.setString(6, settings.getOrDefault("job", ""));
             ps.execute();
         }
     }

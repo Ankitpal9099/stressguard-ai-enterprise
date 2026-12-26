@@ -36,6 +36,8 @@ class RbacTest extends TwoCompanyTest {
     private static final Set<Role> STRUCTURE_READERS = EnumSet.of(Role.ORG_ADMIN, Role.HR_MANAGER, Role.BRANCH_MANAGER, Role.EMPLOYEE);
     private static final Set<Role> PEOPLE_READERS = EnumSet.of(Role.ORG_ADMIN, Role.HR_MANAGER, Role.BRANCH_MANAGER);
     private static final Set<Role> PEOPLE_EDITORS = EnumSet.of(Role.ORG_ADMIN, Role.HR_MANAGER);
+    /** Own consent, own devices, own summaries: every role that is a person in a company or an individual. The platform's Super Admin has none. */
+    private static final Set<Role> SELF_SERVICE = EnumSet.complementOf(EnumSet.of(Role.SUPER_ADMIN));
 
     private record Rule(Set<Role> allowed, Function<String, Api.Res> call) {
     }
@@ -76,11 +78,30 @@ class RbacTest extends TwoCompanyTest {
         m.put("GET /api/v1/platform/organizations/{id}", new Rule(SUPER_ONLY, t -> api.get(b + "/platform/organizations/" + ghost, t)));
         m.put("POST /api/v1/platform/organizations/{id}/suspend", new Rule(SUPER_ONLY, t -> api.post(b + "/platform/organizations/" + ghost + "/suspend", null, t)));
         m.put("POST /api/v1/platform/organizations/{id}/reactivate", new Rule(SUPER_ONLY, t -> api.post(b + "/platform/organizations/" + ghost + "/reactivate", null, t)));
+
+        // personal wellness data: each person for themselves, nobody for anybody else (no administrator role is listed here, on purpose)
+        m.put("GET /api/v1/consents", new Rule(SELF_SERVICE, t -> api.get(b + "/consents", t)));
+        m.put("PUT /api/v1/consents/{purpose}", new Rule(SELF_SERVICE, t -> api.put(b + "/consents/AGGREGATE_SHARING", api.map("granted", false, "policyVersion", "1"), t)));
+        m.put("POST /api/v1/devices", new Rule(SELF_SERVICE, t -> api.post(b + "/devices", api.map("name", "Rbac " + UUID.randomUUID(), "deviceType", "SMARTWATCH"), t)));
+        m.put("GET /api/v1/devices", new Rule(SELF_SERVICE, t -> api.get(b + "/devices", t)));
+        m.put("GET /api/v1/devices/{id}", new Rule(SELF_SERVICE, t -> api.get(b + "/devices/" + ghost, t)));
+        m.put("PUT /api/v1/devices/{id}", new Rule(SELF_SERVICE, t -> api.put(b + "/devices/" + ghost, api.map("name", "n"), t)));
+        m.put("POST /api/v1/devices/{id}/revoke", new Rule(SELF_SERVICE, t -> api.post(b + "/devices/" + ghost + "/revoke", null, t)));
+        m.put("POST /api/v1/biometrics", new Rule(SELF_SERVICE, t -> api.post(b + "/biometrics", api.map("records", java.util.List.of(
+                api.map("recordedAt", java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                        .minus(java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 4000), java.time.temporal.ChronoUnit.MINUTES).toString(),
+                        "source", "USER_ENTERED", "heartRateBpm", 70))), t)));
+        m.put("GET /api/v1/biometrics", new Rule(SELF_SERVICE, t -> api.get(b + "/biometrics", t)));
+        m.put("GET /api/v1/biometrics/daily", new Rule(SELF_SERVICE, t -> api.get(b + "/biometrics/daily", t)));
         return m;
     }
 
     @Test
     void everyRoleGetsExactlyTheAccessItShouldOnEveryEndpoint() {
+        // sending summaries needs consent: everybody who may send gives it first, so that a refusal can only mean "not your role"
+        for (Role role : SELF_SERVICE) {
+            assertThat(api.put("/api/v1/consents/BIOMETRIC_PROCESSING", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
+        }
         int checks = 0;
         for (var entry : rules().entrySet()) {
             for (Role role : Role.values()) {
@@ -110,7 +131,7 @@ class RbacTest extends TwoCompanyTest {
                 continue;
             }
             String[] parts = endpoint.split(" ", 2);
-            String path = parts[1].replace("{id}", UUID.randomUUID().toString());
+            String path = parts[1].replace("{id}", UUID.randomUUID().toString()).replace("{purpose}", "BIOMETRIC_PROCESSING");
             Api.Res res = api.send(org.springframework.http.HttpMethod.valueOf(parts[0]), path, "{}", null);
             assertThat(res.status()).as(endpoint + " without token").isEqualTo(401);
             probed++;

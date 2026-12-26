@@ -1,6 +1,6 @@
 # StressGuard AI Enterprise
 
-A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today only the backend core exists (Phase 3).**
+A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today the backend core (Phase 3) and the database and API for personal wellness data (Phase 5) exist.**
 
 > **Not a medical device.** StressGuard does not diagnose any condition and must never be used to make decisions about employment, pay or discipline. Stress estimates (in later phases) are wellness indicators only.
 
@@ -9,8 +9,11 @@ A platform for **voluntary, consent-based stress monitoring** for individuals an
 | Area | State |
 |---|---|
 | Backend core (accounts, organisations, branches, departments, people, six roles, audit log) | **Built and tested** |
-| PostgreSQL schema with row-level security, three Flyway migrations | **Built and tested** |
-| Automated tests | **134 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
+| PostgreSQL schema: all 16 tables of the specification, row-level security, six Flyway migrations, ER diagram | **Built and tested** (migrations apply to an empty database and upgrade cleanly from version 3) |
+| Consent, devices, biometric summaries (validated, paged, filtered), daily retention job | **Built and tested** with made-up data. **No real wearable has been connected** |
+| One error format, OpenAPI description of all 42 endpoints | **Built and contract-tested** |
+| Automated tests | **222 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
+| Stress predictions, baselines, recommendations, notifications, reports, model versions | tables exist, **nothing writes them yet** (later phases) |
 | Frontend (Next.js) | not built |
 | AI engine (Python, PyTorch, XGBoost, SHAP) | not built |
 | Wearables, stress analytics, alerts, consent screens | not built |
@@ -18,7 +21,7 @@ A platform for **voluntary, consent-based stress monitoring** for individuals an
 | Docker image of the backend, Kubernetes, CI/CD, monitoring | not built |
 | Load test, penetration test | **not done** - so no claim about speed, capacity or being "unhackable" |
 
-**The system holds no health or stress data yet.** No person's biometric data can be read by anybody, because none is stored.
+**What data exists.** The API can store **summaries that a person sends about themselves** (heart rate, HRV, respiration, skin temperature, EDA, steps; one record per time window), each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. **No stress score is computed yet.** Personal data is private to the person, even inside their company: an administrator, an HR manager or the platform operator cannot read it (enforced by the database and tested). Group views as aggregates are planned, not built.
 
 The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives in its own repository and is unchanged. This repository is a fresh start.
 
@@ -30,6 +33,8 @@ The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives 
 - Structure a company with branches and departments.
 - A platform operator (Super Admin) manages organisations but **cannot see their people or structure**.
 - Every important action is written to an append-only audit log.
+- Give or withdraw **consent** for processing your biometric data (the privacy-notice version is tracked; nothing is accepted without consent).
+- Register your devices and send **summaries** in validated batches; read them back with filters and paging. Old raw summaries are rolled up into daily summaries and deleted by a daily job (90 days by default).
 - Data of one organisation is **never** visible to another: this is enforced twice (application filters and database row-level security) and tested against every endpoint.
 
 ## Technology (verified versions)
@@ -71,14 +76,14 @@ mvn spring-boot:run
 
 ## Read before real use
 
-`documentation/SECURITY.md`, section 3, lists what is **not** solved yet. The most important points: e-mail addresses are not verified, there is no password reset and no MFA, it must run as a single instance, and TLS must be added in front of it. **Do not collect real personal data with this phase.**
+`documentation/SECURITY.md`, section 3, lists what is **not** solved yet. The most important points: e-mail addresses are not verified, there is no password reset and no MFA, a person's stored data cannot yet be exported or erased on request, stored values are not encrypted beyond the disk, devices are not authenticated (a `MEASURED` label is a claim, not proof), there is no privacy-notice text, it must run as a single instance, and TLS must be added in front of it. **Do not collect real people's health-related data with this phase.**
 
 ## Documents
 
 | File | Content |
 |---|---|
 | `documentation/ARCHITECTURE.md` | modules, request path, tenant isolation, decisions |
-| `documentation/DATABASE_SCHEMA.md` | tables, constraints, row-level security, privileges, roles |
+| `documentation/DATABASE_SCHEMA.md` | the 16 tables with an ER diagram, constraints, row-level security, privileges, retention, roles |
 | `documentation/API_DOCUMENTATION.md` | endpoints, permissions, errors, examples |
 | `documentation/SECURITY.md` | controls with their tests, **known limits** |
 | `documentation/TESTING.md` | what is tested, real results, how isolation was proven, what was not tested |
@@ -88,7 +93,7 @@ mvn spring-boot:run
 
 ## Roadmap (agreed order)
 
-Phase 3 backend core (done) -> Phase 5 security hardening -> Phase 4 data pipeline and wearables -> Phase 2 AI engine -> Phase 6 frontend -> Phase 7 analytics and alerts -> Phase 8 MFA, consent and privacy tools -> Phase 9 containers and CI -> Phase 10 monitoring, load tests, launch review. The order may change when the facts change.
+Phase 3 backend core (done) -> **Phase 5 database and API (done, this state)** -> Phase 4 data pipeline and wearables -> Phase 2 AI engine -> Phase 6 frontend -> Phase 7 analytics and alerts -> Phase 8 security hardening (MFA, encryption, rate limits per person, erasure and export, threat model, scans) -> Phase 9 containers and CI -> Phase 10 monitoring, load tests, launch review. The order may change when the facts change.
 
 ## Rules this project follows
 

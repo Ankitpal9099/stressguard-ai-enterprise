@@ -91,4 +91,29 @@ class SharedUnitTest {
     void loginContextLowerCasesTheEmail() {
         assertThat(TenantContext.forLogin("Bob@Example.TEST").loginEmail()).isEqualTo("bob@example.test");
     }
+
+    @Test
+    void anOrganisationContextAloneNeverNamesAPersonAndOnlyAPersonContextDoes() {
+        UUID org = UUID.randomUUID();
+        UUID person = UUID.randomUUID();
+        assertThat(TenantContext.forOrg(org).userId()).as("an organisation is not a person").isNull();
+        assertThat(TenantContext.platform(org).userId()).as("the platform scope never names a person").isNull();
+        TenantContext me = TenantContext.forUser(org, person);
+        assertThat(me.orgId()).isEqualTo(org);
+        assertThat(me.userId()).isEqualTo(person);
+        assertThat(me.platform()).isFalse();
+        assertThat(me.job()).isNull();
+    }
+
+    @Test
+    void aBackgroundJobContextHasNoOrganisationAndNoPerson() {
+        TenantContext job = TenantContext.systemJob("RETENTION");
+        assertThat(job.job()).isEqualTo("RETENTION");
+        assertThat(job.orgId()).isNull();
+        assertThat(job.userId()).isNull();
+        assertThat(job.platform()).isFalse();
+        assertThatThrownBy(() -> TenantContext.systemJob(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> TenantContext.forUser(UUID.randomUUID(), null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> TenantContext.forUser(null, UUID.randomUUID())).isInstanceOf(NullPointerException.class);
+    }
 }

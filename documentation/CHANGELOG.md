@@ -2,6 +2,38 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## 0.2.0-SNAPSHOT - Phase 5: database and API (2026-12-25)
+
+Built on top of Phase 3. Nothing here has been committed, deployed or released yet.
+
+### Added
+
+- **All 16 tables of the specification.** Migrations `V4` (nine new tables plus the helper `biometric_daily_summaries`), `V5` (row-level security, the retention identity, privileges) and `V6` (four permissions). Entity-relationship diagram, indexes, constraints and privileges are in `DATABASE_SCHEMA.md`.
+- **Per-person privacy inside a company, enforced by the database.** A sixth connection setting (`app.user`); the policies of the new tables need `org_id` **and** `user_id`. No role, not even the Org Admin or the Super Admin, can read another person's devices, consent or summaries.
+- **Consent** (`GET /consents`, `PUT /consents/{purpose}`): append-only log, privacy-notice version, older versions stop counting.
+- **Devices** (5 endpoints): register, list, read, rename, revoke.
+- **Biometric summaries** (3 endpoints): validated, all-or-nothing batches of up to 1000, duplicates skipped (first write wins), filters and paging, daily summaries. Every record says whether it is `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`, and the database refuses a mix-up.
+- **Retention job**: raw summaries older than 90 days (setting) are rolled up into one daily summary per person, day and source and deleted in one atomic statement; daily summaries expire after 730 days (setting). Runs under its own narrow database identity, which only `RetentionService` may create (build test).
+- **One error format and one list format** for every endpoint, checked by contract tests against the OpenAPI description, which now lists exactly the 42 real endpoints.
+- **Explicit settings** for privacy and retention in `application.yml` and `.env.example` (`STRESSGUARD_PRIVACY_POLICY_VERSION`, `STRESSGUARD_RETENTION_*`).
+- **Tests**: 88 new tests (222 in total), including migration from an empty database, upgrade from version 3 with data, and database-level checks as the real application role. Five Phase 5 protections plus the start-order fix and a settings-name check were broken on purpose to prove the tests fail (`TESTING.md`).
+
+### Fixed
+
+- **Start order (known limit 16a of Phase 3).** A missing or too-short secret used to stop the application only after the database had already been migrated. Now the settings are checked first (`SettingsBeforeMigrations`); a test starts the real application and checks that the database stays empty.
+
+### Findings during testing (not defects in the application)
+
+- Four of my own tests expected the wrong thing at first (the order of a trigger and a row-level-security check; JSON fields that are omitted instead of `null`). The tests were corrected. Details in `TESTING.md`, section 2.
+
+### Known limits (new, see `SECURITY.md` items 18 to 34)
+
+No erasure or export of a person's data, no encryption of the stored values beyond the disk, no device authentication (the label MEASURED is a claim), no privacy-notice text, no correction of a stored record, no rate limit per person, six tables without writers, no TimescaleDB, no load test.
+
+### Not part of this phase
+
+Predictions, baselines, recommendations, notifications, reports and model versions (the tables exist, nothing writes them yet), the AI engine, wearables, frontend, MFA, e-mail.
+
 ## 0.1.0-SNAPSHOT - Phase 3: backend core (2026-12-25)
 
 First code of the new platform. Nothing here has been committed to a remote repository, deployed or released.

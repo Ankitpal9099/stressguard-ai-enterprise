@@ -42,7 +42,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> handleApi(ApiException ex) {
-        return problem(ex.status(), ex.code(), ex.getMessage(), null);
+        return problem(ex.status(), ex.code(), ex.getMessage(), ex instanceof InvalidRequestException invalid ? invalid.errors() : null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -69,7 +69,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (detail.contains("users_email_key")) {
             return problem(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This e-mail address is already registered", null);
         }
-        if (detail.contains("branches_org_name_key") || detail.contains("departments_org_name_key")) {
+        if (detail.contains("branches_org_name_key") || detail.contains("departments_org_name_key")
+                || detail.contains("devices_user_name_key")) {
             return problem(HttpStatus.CONFLICT, "NAME_TAKEN", "This name is already used", null);
         }
         if (detail.contains("violates foreign key constraint") && detail.contains("is still referenced")) {

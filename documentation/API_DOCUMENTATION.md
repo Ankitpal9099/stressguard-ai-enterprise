@@ -1,4 +1,4 @@
-# API documentation (Phase 3)
+# API documentation (Phase 3 and Phase 5)
 
 Base path: `/api/v1`. All bodies are JSON. The machine-readable description (OpenAPI 3) is served by the running application:
 
@@ -7,7 +7,7 @@ Base path: `/api/v1`. All bodies are JSON. The machine-readable description (Ope
 
 Both are public in this phase (see the limits in `SECURITY.md`).
 
-This API has **32 endpoints**. The test `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
+This API has **42 endpoints** (32 from Phase 3, 10 from Phase 5). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
 
 ## Authentication
 
@@ -59,6 +59,10 @@ All `POST /auth/**` calls are rate limited per client address and endpoint (defa
 | `GET /platform/organizations`, `GET /platform/organizations/{id}` | ORG_LIST_ALL | SUPER_ADMIN |
 | `POST /platform/organizations/{id}/suspend`, `.../reactivate` | ORG_SUSPEND | SUPER_ADMIN |
 | `GET /platform/audit-logs` | AUDIT_READ_ALL | SUPER_ADMIN |
+| `GET /consents`, `PUT /consents/{purpose}` | CONSENT_MANAGE_OWN | everybody except SUPER_ADMIN - **your own consent only** |
+| `POST /devices`, `GET /devices`, `GET /devices/{id}`, `PUT /devices/{id}`, `POST /devices/{id}/revoke` | DEVICE_MANAGE_OWN | everybody except SUPER_ADMIN - **your own devices only** |
+| `POST /biometrics` | BIOMETRIC_WRITE_OWN | everybody except SUPER_ADMIN - sends **your own** summaries |
+| `GET /biometrics`, `GET /biometrics/daily` | BIOMETRIC_READ_OWN | everybody except SUPER_ADMIN - reads **your own** summaries |
 
 Business rules on top of the permissions (all tested):
 
@@ -68,11 +72,72 @@ Business rules on top of the permissions (all tested):
 - A BRANCH_MANAGER needs a branch (`BRANCH_REQUIRED`); a department must belong to the person's branch (`BRANCH_DEPARTMENT_MISMATCH`).
 - A branch or department that is still referenced cannot be deleted (`IN_USE`).
 - Branch and department names are unique per organisation, ignoring case (`NAME_TAKEN`).
-- The Super Admin sees organisations and the platform audit log, **never** people, branches or departments.
+- The Super Admin sees organisations and the platform audit log, **never** people, branches or departments, and has no consent, devices or biometric summaries.
+- **Personal wellness data is private to the person, inside the company too.** An Org Admin, an HR manager or a branch manager gets *their own* devices and summaries from these endpoints and nothing of anybody else's. There is no parameter that changes that: a `userId` or `orgId` in a request is ignored, the person always comes from the sign-in. The database enforces the same (see `DATABASE_SCHEMA.md`).
+
+## Consent, devices and biometric summaries (Phase 5)
+
+### What is stored, and what is not
+
+A device (or the person) sends **one summary per window**, normally one minute. Raw sensor streams are not stored. Every record carries a `source`, and the four values are never mixed up:
+
+| `source` | Meaning | Needs |
+|---|---|---|
+| `MEASURED` | a real device measured it | `deviceId` of an active device that is not a SIMULATOR, `qualityScore`, at least one value |
+| `SIMULATED` | demo data from a simulator | `deviceId` of an active SIMULATOR device, `qualityScore`, at least one value |
+| `USER_ENTERED` | the person typed it in | **no** `deviceId`, at least one value |
+| `UNAVAILABLE` | a gap, recorded as a gap | no values, no `qualityScore` (a `deviceId` is optional) |
+
+Nothing here is a medical measurement. The values are what the device reported; the API does not interpret them.
+
+### Consent
+
+Biometric summaries are only accepted from a person who gave consent for the purpose `BIOMETRIC_PROCESSING`. Purposes: `BIOMETRIC_PROCESSING`, `AGGREGATE_SHARING` (for group views, Phase 7).
+
+- `GET /consents` returns one entry per purpose and the `currentPolicyVersion`. A purpose never answered shows `granted: false`.
+- `PUT /consents/{purpose}` with `{ "granted": true, "policyVersion": "1" }`. The version must be the current one (otherwise 409 `POLICY_VERSION_MISMATCH`: show the person the current notice and ask again). Every change is a **new** row in an append-only log; saying the same thing twice writes nothing.
+- A consent given for an older notice stops counting (`renewalNeeded: true`) until the person answers again.
+- Without effective consent, `POST /biometrics` answers 403 `CONSENT_REQUIRED` and stores nothing. Withdrawing stops new data at once. What was stored before is not deleted by a withdrawal (erasure and export are Phase 8).
+
+### Devices
+
+`POST /devices` with `name` (1 to 80 characters), `deviceType` (`BLE_HEART_RATE_BAND`, `SMARTWATCH`, `SMARTPHONE`, `SIMULATOR`) and optional `manufacturer`, `model`. The answer has `simulated: true` for a SIMULATOR. An active device name is unique per person (409 `NAME_TAKEN`); revoking frees it. `PUT /devices/{id}` renames; `POST /devices/{id}/revoke` is idempotent; a revoked device cannot be renamed (409 `DEVICE_REVOKED`) and its data cannot be sent any more. `GET /devices` takes `status`, `type`, `page`, `size`. An id that is not yours answers 404, exactly like an id that does not exist.
+
+### Sending summaries: `POST /biometrics`
+
+```json
+{ "records": [
+  { "recordedAt": "2026-12-25T10:00:00Z", "source": "MEASURED", "deviceId": "6f1c...",
+    "windowSeconds": 60, "heartRateBpm": 72, "hrvRmssdMs": 41.5, "respirationRateBpm": 14.2,
+    "skinTemperatureC": 33.7, "edaMicrosiemens": 3.25, "steps": 12, "qualityScore": 0.9 },
+  { "recordedAt": "2026-12-25T10:05:00Z", "source": "USER_ENTERED", "heartRateBpm": 80 }
+] }
+```
+
+Answer: `{ "received": 2, "accepted": 2, "duplicates": 0 }`.
+
+| Rule | Detail |
+|---|---|
+| Size | 1 to 1000 records per request |
+| All or nothing | one invalid record rejects the whole request (400 `VALIDATION_FAILED`) and **nothing is stored**. The `errors` list names every problem at once, for example `records[2].heartRateBpm` |
+| Ranges | heart rate 20-250 bpm; HRV (RMSSD) 0-500 ms; respiration 2-80 per minute; skin temperature 20-45 C; EDA 0-200 microsiemens; steps 0-20000; quality 0-1; window 1-3600 s. Digits are limited too (HRV, respiration, temperature: one decimal; EDA, quality: two) so nothing is silently rounded |
+| Time | `recordedAt` is the **start** of the window, ISO-8601 with a zone. Not more than 5 minutes in the future; not older than the oldest day that is still raw (about the retention period, see `DATABASE_SCHEMA.md`); not on a day and source that was already rolled up |
+| Devices | only your own, active devices. Someone else's id and an id that does not exist give the same error; your own revoked device gets a clearer one ("belongs to a revoked device") |
+| Duplicates | the same device and `recordedAt` as a stored record is skipped, **never overwritten** (first write wins) and counted in `duplicates`. A retry is therefore safe. The same window twice **inside one request** is an error |
+| Status | `201` when at least one record was new, `200` when everything was a duplicate |
+| Person | taken from the sign-in. `userId` / `orgId` in the request are ignored |
+| Audit | one `BIOMETRIC_BATCH_RECEIVED` event with counts. **No value is ever written to the audit log** |
+
+### Reading
+
+- `GET /biometrics?from=&to=&source=&deviceId=&page=&size=` - your raw summaries, newest first. `from` is inclusive, `to` exclusive (ISO date-time); `from` must be before `to`.
+- `GET /biometrics/daily?from=&to=&source=&page=&size=` - your daily summaries (what remains after the raw ones expire), newest day first. `from` and `to` are dates (`2026-12-25`), both inclusive.
+
+Both only ever return your own rows, whatever the filters say.
 
 ## Lists
 
-`GET` list endpoints take `page` (from 0) and `size` (default 20, **capped at 100**; invalid values are clamped, not rejected). Users also accept `q` (name or e-mail contains; `%` and `_` are plain characters), `role` and `branchId`. Audit logs accept `action`, `from`, `to` (ISO date-time), newest first.
+`GET` list endpoints take `page` (from 0) and `size` (default 20, **capped at 100**; invalid values are clamped, not rejected). Users also accept `q` (name or e-mail contains; `%` and `_` are plain characters), `role` and `branchId`. Audit logs accept `action`, `from`, `to` (ISO date-time), newest first. Devices, biometric summaries and daily summaries have their own filters (above). A page past the end is empty, not an error; `size=abc` is a 400.
 
 ```json
 { "items": [ ... ], "page": 0, "size": 20, "totalItems": 3, "totalPages": 1 }
@@ -91,11 +156,11 @@ Every error uses RFC 9457 "problem details" with a stable machine-readable `code
 
 | Status | Meaning | Codes you will meet |
 |---|---|---|
-| 400 | invalid input or a business rule | `VALIDATION_FAILED` (with an `errors` list), `WEAK_PASSWORD`, `WRONG_PASSWORD`, `ORGANIZATION_NAME_REQUIRED`, `CANNOT_TARGET_SELF`, `BRANCH_REQUIRED`, `BRANCH_DEPARTMENT_MISMATCH`, `INVALID_REFERENCE`, `ORG_TYPE_NOT_SUPPORTED` |
+| 400 | invalid input or a business rule | `VALIDATION_FAILED` (with an `errors` list; for summaries each entry names `records[i].field`), `WEAK_PASSWORD`, `WRONG_PASSWORD`, `ORGANIZATION_NAME_REQUIRED`, `CANNOT_TARGET_SELF`, `BRANCH_REQUIRED`, `BRANCH_DEPARTMENT_MISMATCH`, `INVALID_REFERENCE`, `ORG_TYPE_NOT_SUPPORTED` |
 | 401 | not signed in, bad/expired token, or bad credentials | `UNAUTHORIZED` (the text never says why a token failed) |
-| 403 | signed in but not allowed | `FORBIDDEN` |
+| 403 | signed in but not allowed | `FORBIDDEN`; `CONSENT_REQUIRED` (summaries without effective consent) |
 | 404 | not found - **also** for things that belong to another organisation (identical answer) | `NOT_FOUND` |
-| 409 | conflict | `EMAIL_TAKEN`, `NAME_TAKEN`, `IN_USE`, `LAST_ADMIN`, `NOT_SUSPENDED`, `CONCURRENT_UPDATE`, `CONFLICT` |
+| 409 | conflict | `EMAIL_TAKEN`, `NAME_TAKEN` (also device names), `IN_USE`, `LAST_ADMIN`, `NOT_SUSPENDED`, `DEVICE_REVOKED`, `POLICY_VERSION_MISMATCH`, `CONCURRENT_UPDATE`, `CONFLICT` |
 | 429 | rate limit or account temporarily locked (change-password) | `RATE_LIMITED`; sign-in during a lock answers 401 on purpose |
 | 500 | unexpected | `INTERNAL_ERROR` - generic text; the detail only goes to the server log |
 

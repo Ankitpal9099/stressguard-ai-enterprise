@@ -22,7 +22,7 @@ final class TenantContextFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         TenantContext.clear();
         if (SecurityContextHolder.getContext().getAuthentication() instanceof UserAuthentication user) {
-            TenantContext.set(TenantContext.forOrg(user.getPrincipal().orgId()));
+            TenantContext.set(TenantContext.forUser(user.getPrincipal().orgId(), user.getPrincipal().userId()));
         }
         try {
             chain.doFilter(request, response);

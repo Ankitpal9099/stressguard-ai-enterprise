@@ -1,6 +1,6 @@
-# Deployment (Phase 3)
+# Deployment (Phase 3 and Phase 5)
 
-**Honest status:** in this phase only a **local development database** is provided (`docker-compose.yml`). There is **no** Dockerfile for the backend, no Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the Phase 3 backend must do, so nothing is forgotten.
+**Honest status:** in this phase only a **local development database** is provided (`docker-compose.yml`). There is **no** Dockerfile for the backend, no Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
 Nothing from this repository has been deployed anywhere. The hosting decision (budget, provider) is still open; the working assumption is "local first".
 
@@ -30,7 +30,8 @@ CREATE ROLE stressguard_app   LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREA
 CREATE DATABASE stressguard OWNER stressguard_owner;
 ```
 
-- [ ] Start the application once: Flyway applies `V1`-`V3` as the owner. Check that it finished without errors.
+- [ ] Start the application once: Flyway applies `V1`-`V6` as the owner. Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
+- [ ] Take a **backup before every upgrade**: from now on the database holds personal data, and an upgrade is a migration that cannot be undone by the application.
 - [ ] Verify as the application role that without a tenant context `select count(*) from users` returns `0` and that `delete from users` is refused (the smoke test in `TESTING.md` shows how).
 - [ ] Backups and a restore test. None are provided.
 
@@ -40,6 +41,8 @@ CREATE DATABASE stressguard OWNER stressguard_owner;
 - [ ] `STRESSGUARD_DB_URL`, `..._OWNER_USER/_PASSWORD`, `..._APP_USER/_PASSWORD`.
 - [ ] `STRESSGUARD_EXPOSE_ACTIVATION_TOKEN=false` (the default).
 - [ ] `STRESSGUARD_CORS_ORIGINS`: only the exact web origins that need the API.
+- [ ] `STRESSGUARD_PRIVACY_POLICY_VERSION`: the version of the privacy notice that people consent to. There is no notice text in this repository: write it with a lawyer first.
+- [ ] `STRESSGUARD_RETENTION_RAW_DAYS` (default 90) and `STRESSGUARD_RETENTION_DAILY_SUMMARY_DAYS` (default 730): **decide them with your privacy officer**; they are defaults, not legal advice. Leave `STRESSGUARD_RETENTION_ENABLED` on. The job runs at 03:30 server time (`STRESSGUARD_RETENTION_CRON`).
 - [ ] First Super Admin: set `STRESSGUARD_BOOTSTRAP_ADMIN_EMAIL` and `..._PASSWORD`, start once, **then remove the password** from the environment.
 - [ ] `PORT` if 8080 is taken.
 
@@ -52,7 +55,9 @@ CREATE DATABASE stressguard OWNER stressguard_owner;
 
 ### Operation
 
-- [ ] **Exactly one instance** of the backend until the rate limiter is moved to a shared store.
+- [ ] **Exactly one instance** of the backend until the rate limiter is moved to a shared store. (Two instances would both run the retention job; that is safe, the second finds nothing, but it has not been tested.)
+- [ ] Watch the audit log for `RETENTION_RUN` (daily) and `RETENTION_FAILED`. A failed run rolls back completely and is repeated the next night; nobody is told automatically, because there is no alerting yet.
+- [ ] Database disk: one person sending a summary per minute is about 1,440 rows per day, kept 90 days. Nothing has been load-tested; measure before you promise anything.
 - [ ] Logs contain a request id (`X-Request-Id`) per request; ship them somewhere.
 - [ ] No metrics, dashboards or alerting exist yet.
 

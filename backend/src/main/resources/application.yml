@@ -45,6 +45,17 @@ stressguard:
   bootstrap:
     admin-email: ${STRESSGUARD_BOOTSTRAP_ADMIN_EMAIL:}
     admin-password: ${STRESSGUARD_BOOTSTRAP_ADMIN_PASSWORD:}
+  privacy:
+    # The version of the privacy notice that a consent refers to. Raise it when the notice changes:
+    # consent given for an older version stops counting and has to be given again.
+    policy-version: ${STRESSGUARD_PRIVACY_POLICY_VERSION:1}
+  retention:
+    # Raw biometric summaries are rolled up into daily summaries and deleted after raw-days; daily summaries are
+    # deleted after daily-summary-days. Minimums (7 and 30) are enforced at start-up. Set these with your privacy officer.
+    enabled: ${STRESSGUARD_RETENTION_ENABLED:true}
+    cron: "${STRESSGUARD_RETENTION_CRON:0 30 3 * * *}"
+    raw-days: ${STRESSGUARD_RETENTION_RAW_DAYS:90}
+    daily-summary-days: ${STRESSGUARD_RETENTION_DAILY_SUMMARY_DAYS:730}
 
 server:
   port: ${PORT:8080}

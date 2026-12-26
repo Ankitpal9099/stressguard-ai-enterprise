@@ -35,10 +35,29 @@ class TenantIsolationTest extends TwoCompanyTest {
             "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/refresh", "POST /api/v1/auth/logout",
             "POST /api/v1/auth/activate", "POST /api/v1/auth/change-password", "GET /api/v1/auth/me");
 
+    private UUID deviceB;
+
+    /** A device of Beta's employee, created once (and used with a consent and a record, so there is something to steal). */
+    private UUID betaDevice() {
+        if (deviceB == null) {
+            String t = employeeB.access();
+            assertThat(api.put(BASE + "/consents/BIOMETRIC_PROCESSING", api.map("granted", true, "policyVersion", "1"), t).status()).isEqualTo(200);
+            Api.Res device = api.post(BASE + "/devices", api.map("name", "Beta band", "deviceType", "BLE_HEART_RATE_BAND"), t);
+            assertThat(device.status()).as(device.raw()).isEqualTo(201);
+            deviceB = UUID.fromString(device.text("id"));
+            String at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(600).toString();
+            Api.Res sent = api.post(BASE + "/biometrics", api.map("records", java.util.List.of(api.map("recordedAt", at, "source", "MEASURED",
+                    "deviceId", deviceB, "heartRateBpm", 77, "qualityScore", 0.9))), t);
+            assertThat(sent.status()).as(sent.raw()).isEqualTo(201);
+        }
+        return deviceB;
+    }
+
     private Map<String, Supplier<Api.Res>> attacksOnBeta() {
         String a = adminA.access();
         Map<String, Supplier<Api.Res>> m = new LinkedHashMap<>();
         UUID userB = employeeB.userId();
+        UUID devB = betaDevice();
 
         m.put("GET /api/v1/branches/{id}", () -> api.get(BASE + "/branches/" + branchB, a));
         m.put("PUT /api/v1/branches/{id}", () -> api.put(BASE + "/branches/" + branchB, api.map("name", "Hijacked", "active", false), a));
@@ -53,6 +72,10 @@ class TenantIsolationTest extends TwoCompanyTest {
         m.put("PUT /api/v1/users/{id}/role", () -> api.put(BASE + "/users/" + userB + "/role", api.map("role", "HR_MANAGER"), a));
         m.put("POST /api/v1/users/{id}/suspend", () -> api.post(BASE + "/users/" + userB + "/suspend", null, a));
         m.put("POST /api/v1/users/{id}/reactivate", () -> api.post(BASE + "/users/" + userB + "/reactivate", null, a));
+
+        m.put("GET /api/v1/devices/{id}", () -> api.get(BASE + "/devices/" + devB, a));
+        m.put("PUT /api/v1/devices/{id}", () -> api.put(BASE + "/devices/" + devB, api.map("name", "Hijacked"), a));
+        m.put("POST /api/v1/devices/{id}/revoke", () -> api.post(BASE + "/devices/" + devB + "/revoke", null, a));
         return m;
     }
 
@@ -71,6 +94,40 @@ class TenantIsolationTest extends TwoCompanyTest {
         assertThat(Database.ownerQuery("SELECT display_name || '/' || role_code || '/' || status FROM users WHERE id = ?", employeeB.userId()).get(0))
                 .doesNotContain("Hijacked").endsWith("/EMPLOYEE/ACTIVE");
         assertThat(api.get("/api/v1/auth/me", employeeB.access()).status()).as("Beta's person still works").isEqualTo(200);
+        assertThat(Database.ownerQuery("SELECT name || '/' || status FROM devices WHERE id = ?", betaDevice()).get(0)).isEqualTo("Beta band/ACTIVE");
+    }
+
+    @Test
+    void theOwnDataEndpointsNeverShowOrAcceptAnotherOrganisationsData() {
+        UUID devB = betaDevice();
+        String a = adminA.access();
+
+        for (String path : new String[] {"/devices?size=100", "/consents", "/biometrics?size=100", "/biometrics/daily?size=100",
+                "/biometrics?deviceId=" + devB, "/devices?type=BLE_HEART_RATE_BAND"}) {
+            Api.Res r = api.get(BASE + path, a);
+            assertThat(r.status()).as(path).isEqualTo(200);
+            assertThat(r.raw()).as(path).doesNotContain(devB.toString()).doesNotContain("Beta band");
+        }
+        assertThat(api.get(BASE + "/biometrics?deviceId=" + devB, a).json().path("totalItems").asInt()).isZero();
+
+        // sending data "from" Beta's device is refused as "not yours", exactly like a made-up device
+        String at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(1200).toString();
+        assertThat(api.put(BASE + "/consents/BIOMETRIC_PROCESSING", api.map("granted", true, "policyVersion", "1"), a).status()).isEqualTo(200);
+        Api.Res stolen = api.post(BASE + "/biometrics", api.map("records", java.util.List.of(api.map("recordedAt", at, "source", "MEASURED",
+                "deviceId", devB, "heartRateBpm", 70, "qualityScore", 0.9))), a);
+        Api.Res made = api.post(BASE + "/biometrics", api.map("records", java.util.List.of(api.map("recordedAt", at, "source", "MEASURED",
+                "deviceId", UUID.randomUUID(), "heartRateBpm", 70, "qualityScore", 0.9))), a);
+        assertThat(stolen.status()).isEqualTo(400);
+        assertThat(stolen.raw()).contains("not one of your devices");
+        assertThat(made.status()).isEqualTo(stolen.status());
+        assertThat(made.code()).isEqualTo(stolen.code());
+        assertThat(made.json().path("errors").toString()).as("the same answer, whether the device exists elsewhere or not")
+                .isEqualTo(stolen.json().path("errors").toString());
+        assertThat(Database.ownerCount("SELECT count(*) FROM biometric_records WHERE device_id = ? AND user_id <> ?", devB, employeeB.userId())).isZero();
+
+        // Beta's person still has exactly what they had
+        assertThat(Database.ownerCount("SELECT count(*) FROM biometric_records WHERE user_id = ?", employeeB.userId())).isEqualTo(1);
+        assertThat(api.get(BASE + "/biometrics", employeeB.access()).json().path("totalItems").asInt()).isEqualTo(1);
     }
 
     @Test
@@ -248,7 +305,10 @@ class TenantIsolationTest extends TwoCompanyTest {
                 "GET /api/v1/organizations/current", "PATCH /api/v1/organizations/current",
                 "GET /api/v1/platform/organizations", "GET /api/v1/platform/organizations/{id}",
                 "POST /api/v1/platform/organizations/{id}/suspend", "POST /api/v1/platform/organizations/{id}/reactivate",
-                "GET /api/v1/platform/audit-logs"));
+                "GET /api/v1/platform/audit-logs",
+                // own data only: covered by theOwnDataEndpointsNeverShowOrAcceptAnotherOrganisationsData and the person-level tests
+                "GET /api/v1/consents", "PUT /api/v1/consents/{purpose}", "GET /api/v1/devices", "POST /api/v1/devices",
+                "GET /api/v1/biometrics", "POST /api/v1/biometrics", "GET /api/v1/biometrics/daily"));
 
         assertThat(real).as("endpoints that exist but have no isolation probe: add one before shipping them")
                 .isEqualTo(covered);

@@ -20,7 +20,31 @@ public record StressGuardProperties(
         @Valid @DefaultValue Security security,
         @Valid @DefaultValue Cors cors,
         @Valid @DefaultValue Invitations invitations,
-        @Valid @DefaultValue Bootstrap bootstrap) {
+        @Valid @DefaultValue Bootstrap bootstrap,
+        @Valid @DefaultValue Privacy privacy,
+        @Valid @DefaultValue Retention retention) {
+
+    /** What the person agrees to when they give consent. */
+    public record Privacy(
+            /**
+             * Version of the privacy notice a consent refers to. A consent request that names another version is
+             * refused, so nobody agrees to a text that is no longer the current one. Change it together with the
+             * notice text (the text itself belongs to the web app, Phase 2).
+             */
+            @DefaultValue("1") @NotBlank @Size(max = 32) String policyVersion) {}
+
+    /**
+     * How long personal wellness data is kept. The defaults are a starting point, not legal advice: set them to
+     * the policy of the operator.
+     */
+    public record Retention(
+            @DefaultValue("true") boolean enabled,
+            /** Spring cron expression (seconds first), in the server's time zone. Default: every day at 03:30. */
+            @DefaultValue("0 30 3 * * *") @NotBlank String cron,
+            /** Raw one-minute summaries older than this are turned into daily summaries and deleted. */
+            @DefaultValue("90") @Min(7) int rawDays,
+            /** Daily summaries older than this are deleted. */
+            @DefaultValue("730") @Min(30) int dailySummaryDays) {}
 
     public record Security(
             /** Key that signs access tokens (HS256). At least 32 characters. Comes from the environment. */

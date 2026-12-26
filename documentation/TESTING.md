@@ -1,104 +1,135 @@
-# Testing (Phase 3)
+# Testing (Phase 3 and Phase 5)
 
 Everything on this page comes from real runs on the development PC (Windows 11, JDK 21, Docker Desktop, PostgreSQL 16 in a container). Nothing is estimated. At the end there is a list of what was **not** tested.
 
 ## 1. Result
 
 ```
-mvn verify  (backend)
-Tests run: 134, Failures: 0, Errors: 0, Skipped: 0
-BUILD SUCCESS      Total time: 40.8 s
+mvn verify  (backend), last full run, after the final change to any file
+Tests run: 222, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS      Total time: 57.9 s
 ```
 
-This result was reached twice: once after the fixes of section 2 (40.8 s) and once more at the very end, after the mutation check and the restoring of every changed file (51.6 s, again 134 tests and 0 failures). The run time varies with the PC; these are two measurements, not a promise.
+The run before it, made before the last two small changes (an explicit settings block in `application.yml` and one more test), was 221 tests, 0 failures, 1 min 02 s. The run time varies with the PC; these are two measurements, not a promise. Phase 3 ended with 134 tests, Phase 5 adds 88.
 
 | Test class | Tests | Needs database | What it proves |
 |---|---:|:-:|---|
-| `ArchitectureTest` | 9 | no | module boundaries, no cycles, controllers never touch repositories or return entities |
-| `SharedUnitTest` | 8 | no | random tokens, SHA-256 against a known test vector, e-mail normalising, the tenant context (restored after use, after an error, never leaks into another thread) |
-| `ConfigDefaultsTest` | 2 | no | safe defaults apply when only the secret is given; the JWT secret itself has no default |
+| `ArchitectureTest` | 14 | no | module boundaries (also for the three wellness modules), no cycles, controllers never touch repositories or return entities, **only the retention code may create the background-job identity**, only platform access and start-up may create the platform scope |
+| `SharedUnitTest` | 10 | no | random tokens, SHA-256 against a known test vector, e-mail normalising, the tenant context (restored after use, after an error, never leaks into another thread; the person and the job identity) |
+| `ConfigDefaultsTest` | 4 | no | safe defaults apply when only the secret is given; the JWT secret has no default; retention has minimums; **the environment variable names written in the documentation really change the settings** (against the real `application.yml`) |
 | `PasswordServiceTest` | 4 | no | Argon2id hash with the OWASP minimum cost and random salt, right/wrong password, password policy, decoy check |
 | `FixedWindowRateLimiterTest` | 3 | no | rate-limit window logic with a fake clock |
 | `RoleRulesTest` | 4 | no | who may assign which role |
 | `SlugTest` | 4 | no | organisation slug generation |
-| `DatabaseSecurityTest` | 18 | yes | row-level security, grants, composite keys and audit triggers, **straight against PostgreSQL as the real application role** |
-| `TenantIsolationTest` | 11 | yes | two companies try every endpoint on each other: no leak, no difference between "other company's id" and "id that does not exist" |
-| `RbacTest` | 9 | yes | 6 roles x 26 endpoints; no token = 401; suspension and role change act immediately |
+| `DatabaseSecurityTest` | 18 | yes | row-level security, grants, composite keys and audit triggers on all 16 protected tables, **straight against PostgreSQL as the real application role** |
+| `PersonalDataSecurityTest` | 14 | yes | **Phase 5, straight against PostgreSQL**: a person sees only their own rows and nobody else (not the organisation, not the platform scope); the consent log is append-only even for the owner; only the retention identity can delete summaries; read-only tables; value ranges; source/device rules; model cards |
+| `MigrationTest` | 10 | yes | **Phase 5**: an empty database migrates to the latest version; all 16 specified tables exist; every table has a primary key; every foreign key of the new tables has an index; composite keys; forced row-level security; grants; **upgrade from version 3 with existing data**; migrating twice changes nothing |
+| `StartOrderTest` | 3 | yes | **Phase 5**: with a missing or too-short secret the application stops **and the database stays empty**; with good settings it migrates and starts |
+| `TenantIsolationTest` | 12 | yes | two companies try every endpoint on each other (including devices and the personal-data endpoints): no leak, no difference between "other company's id" and "id that does not exist" |
+| `RbacTest` | 9 | yes | 6 roles x 36 endpoints; no token = 401; suspension and role change act immediately |
 | `AuthFlowTest` | 22 | yes | register, login, lockout, refresh rotation, theft detection, change password, headers |
 | `TokenAttackTest` | 12 | yes | forged, expired, altered, `alg: none`, wrong algorithm, wrong issuer tokens |
 | `StructureAndPeopleTest` | 14 | yes | branches, departments, invitations, role rules, last admin |
 | `AuditTest` | 7 | yes | important actions are recorded with who did what; no password or token inside; failed logins do not reveal whether an e-mail exists; a failure that rolls back a request still leaves its trace; denied requests are audited; filtering and paging; no API changes or deletes audit rows |
 | `RateLimitIntegrationTest` | 2 | yes | the sixth sign-in request within a minute gets 429 with `Retry-After` (limit set to 5 in this test); the limit covers only the auth endpoints |
 | `PlatformAndDocsTest` | 5 | yes | the bootstrap Super Admin exists once with a hashed password and no other default account exists; health shows no details; no other actuator endpoint; OpenAPI document with bearer auth; CORS closed unless an origin is listed |
-| **Total** | **134** | | 34 without a database, 100 with |
+| `ConsentApiTest` | 9 | yes | **Phase 5**: consent per purpose; wrong policy version refused; same answer twice writes nothing; an old notice version no longer counts; withdrawal; the log keeps every decision |
+| `DeviceApiTest` | 8 | yes | **Phase 5**: register, list with filters, rename, revoke (idempotent), unique active names, a revoked device cannot be renamed, another person's device is a 404 |
+| `BiometricIngestionTest` | 21 | yes | **Phase 5**: consent required; person from the sign-in only; every range; all-or-nothing batches with `records[i].field` errors; limits (1 to 1000, future, too old, already rolled up); duplicates skipped and first write wins; the four source labels; listing with filters and paging; nothing of another person; audit holds counts only |
+| `RetentionTest` | 6 | yes | **Phase 5**, at a fixed pretend date: old raw rows become one daily summary per person, day and source and are deleted (counts add up, gaps not counted); a second run changes nothing; daily summaries expire later; audit holds counts only; a failure rolls **everything** back and is reported; exactly one scheduled task exists with the daily schedule and no API can start it |
+| `ApiContractTest` | 7 | yes | **Phase 5**: the OpenAPI description lists exactly the 42 real endpoints and describes every response; public/protected in the description matches the real rules; **one error shape** across 14 kinds of failure (400, 401, 403, 404, 405, 409 ...); `X-Request-Id` is echoed and a hostile id is replaced; every list has the same shape and limit; totals add up across pages |
+| **Total** | **222** | | 43 without a database, 179 with |
 
-How the tests run: a single PostgreSQL 16 container is started by Testcontainers for the whole test run. Flyway applies the three real migrations as an owner role. The application connects as `stressguard_app`, the same kind of restricted role used in production (not a superuser, no table ownership, no row-level-security bypass). The test passwords exist only inside that throw-away container.
+How the tests run: a single PostgreSQL 16 container is started by Testcontainers for the whole test run. Flyway applies the six real migrations as an owner role. The application connects as `stressguard_app`, the same kind of restricted role used in production (not a superuser, no table ownership, no row-level-security bypass). The test passwords exist only inside that throw-away container. `MigrationTest` and `StartOrderTest` start extra throw-away databases of their own so they can begin with an empty one. The data in the tests is made up by the tests and labelled as such; no real device was connected.
 
-## 2. The first run found problems (honest history)
+## 2. The first runs were not all green (honest history)
 
-The **first** full run of the new tests was not green: **134 tests, 4 failures**. Each failure was analysed before anything was changed:
+### Phase 3: 134 tests, 4 failures on the first full run
 
 | # | Failing test | Cause | Fixed in |
 |---|---|---|---|
-| 1 | `AuthFlowTest` - reusing an old refresh token | **A real defect in the code.** One theft incident wrote two `REFRESH_REUSE_DETECTED` alarms: the real owner's next attempt hit a token that the first alarm had already revoked and raised the alarm again | the code (`AuthTx.rotate`): only a token that was *used* raises the alarm; a token that is merely *revoked* is refused quietly |
-| 2 | `AuthFlowTest` - access token used as refresh token | the test expected 401 but the endpoint answers 400 for an over-long value (size check) | the test: 400 or 401 are both a correct refusal |
-| 3 | `TenantIsolationTest` - search `q=_` | the test expected no hits for the character `_`, but demo people are legitimately named like `HR_MANAGER Person` | the test: search for `BRANCH_MANAGE_` with a control value |
-| 4 | `TenantIsolationTest` - audit list "contains another company's id" | the id sat inside the `details.path` of an `ACCESS_DENIED` event: the company's own person had typed the other company's id into a forbidden request, and the audit log echoes the path | the test: it now proves the id appears **only** there, that every row belongs to the right organisation, and that the actor belongs to it |
+| 1 | `AuthFlowTest` - reusing an old refresh token | **A real defect in the code.** One theft incident wrote two `REFRESH_REUSE_DETECTED` alarms | the code (`AuthTx.rotate`): only a token that was *used* raises the alarm; a merely *revoked* token is refused quietly |
+| 2 | `AuthFlowTest` - access token used as refresh token | the test expected 401 but the endpoint answers 400 for an over-long value | the test |
+| 3 | `TenantIsolationTest` - search `q=_` | demo people are legitimately named like `HR_MANAGER Person` | the test |
+| 4 | `TenantIsolationTest` - "audit list contains another company's id" | the id sat in the echoed path of an `ACCESS_DENIED` event (known limit 17 in `SECURITY.md`) | the test |
 
-The second full run: **134 tests, 0 failures** (the result above). Failure 4 also produced an entry in the known-limits list: the audit log echoes requested paths (`SECURITY.md`, point 17).
+### Phase 5: four test failures, no defect in the application code
+
+| # | Failing test | Cause | Fixed in |
+|---|---|---|---|
+| 1 | `PersonalDataSecurityTest` - a person cannot write rows for somebody else | my test expected the error code of row-level security (42501) but got the code of a check constraint (23514). The source/device trigger runs **before** the row-level-security check. The write was refused either way | the test: one case without a device for the row-level-security refusal, one with a device that expects the check constraint |
+| 2 | `BiometricIngestionTest` - measured, simulated and typed-in | the test expected a JSON `null`; the API leaves empty fields out (`non_null` setting, by design) | the test (a helper that accepts "missing or null") |
+| 3 | `ConsentApiTest` - a new person has given no consent at all | same cause as 2 | the test |
+| 4 | `DeviceApiTest` - a person registers a device and sees it back | same cause as 2 | the test |
+
+Failure 1 showed up in a first, smaller run of 69 tests (the database tests only). The first full run of Phase 5 was **214 tests, 3 failures** (numbers 2 to 4). After the fixes: 214 green, then 221 with `ApiContractTest` (which passed the first time), then 222 with the environment-name test. In every case it was test code that was wrong; no change to the application code was needed because of a failing test. One fact the tests made visible is worth knowing: a policy opened to the whole organisation is **not** caught by the API tests, only by the database tests, because the application filters by person as well (see the mutation check; that is the two walls working as designed).
 
 ## 3. Mutation check: can the tests actually fail?
 
-A green result only means something if the tests would be red when the protection is missing. So the protections were **broken on purpose, one at a time**, and the matching tests were run. A script applied each change, ran the tests, and restored the original file automatically (checked afterwards byte by byte).
+A green result only means something if the tests would be red when the protection is missing. So protections were **broken on purpose, one at a time**, and the matching tests were run. A script applied each change, ran the tests, and restored the original file automatically (checked afterwards by comparing SHA-256 of the file before and after).
+
+### Phase 3
 
 | # | What was broken | Tests run | Result |
 |---|---|---|---|
-| 1 | Row-level security of `branches` and `departments` opened to everybody (`USING (true)`) | `DatabaseSecurityTest`, `TenantIsolationTest` (29) | **6 failures, all in `DatabaseSecurityTest`** ("no context sees nothing", "own rows only", "cannot change or delete another organisation's rows", ...). `TenantIsolationTest` stayed green because the service filter was still active |
+| 1 | Row-level security of `branches` and `departments` opened to everybody (`USING (true)`) | `DatabaseSecurityTest`, `TenantIsolationTest` (29) | **6 failures, all in `DatabaseSecurityTest`**. `TenantIsolationTest` stayed green because the service filter was still active |
 | 2 | The service-level `org_id` filter removed from branches (row-level security intact) | `TenantIsolationTest` (11) | **11 passed.** Expected: the database layer alone still blocks every leak |
-| 3 | Both removed together (open policy **and** no service filter) | `TenantIsolationTest` (11) | **6 failures**, for example `GET /api/v1/branches/{id}` with another organisation's id returned that branch (a real leak that the test caught) |
-| 4 | `BRANCH_MANAGE` check on the branch controller weakened to `BRANCH_READ` | `RbacTest` (9) | **1 failure**: a BRANCH_MANAGER got `201` on `POST /branches` instead of `403` |
-| 5 | "Token issued before the last password change is invalid" check skipped | `AuthFlowTest` (22) | **1 failure**: the old access token was still accepted after a password change |
+| 3 | Both removed together | `TenantIsolationTest` (11) | **6 failures**, for example another organisation's branch was returned (a real leak that the test caught) |
+| 4 | `BRANCH_MANAGE` check on the branch controller weakened to `BRANCH_READ` | `RbacTest` (9) | **1 failure**: a BRANCH_MANAGER got `201` on `POST /branches` |
+| 5 | "Token issued before the last password change is invalid" check skipped | `AuthFlowTest` (22) | **1 failure** |
 
-Meaning: each layer is checked by tests that really fail without it, and results 1 to 3 show the two isolation layers are independent - each one alone stops the leak, only both together removing it let data through.
+### Phase 5
 
-Limits of this check: five hand-picked changes, not a systematic mutation-testing tool (such as PIT); only `branches`/`departments` were opened in 1 to 3 (other tables are covered by the direct database tests, which were not mutated). After the check, all four changed files were restored and the full suite was run again (see the final result at the top).
+| # | What was broken | Result |
+|---|---|---|
+| 6 | The person-level read policy on `biometric_records` opened to the **whole organisation** | **Caught** by two tests in `PersonalDataSecurityTest` (`theOrganisationAsAWholeAndThePlatformScopeSeeNoPersonalRowsAtAll`, `aPersonSeesTheirOwnRowsAndNobodyElsesInEveryPersonalTable`). The API tests stayed green, because the service also filters by person. Two walls, each tested alone |
+| 7 | The delete policy of `biometric_records` opened to everybody (`USING (true)`) | **Caught** by `aRawSummaryCanNeverBeEditedAndOnlyTheRetentionJobCanDeleteIt` |
+| 8 | The source/device trigger removed | **Caught** by 3 tests in `PersonalDataSecurityTest` |
+| 9 | The consent check removed from the ingestion service | **Caught** by 3 tests (`nothingIsAcceptedWithoutConsent`, `consentForSharingAggregatesDoesNotOpenTheDoorToIngestion`, `aConsentGivenForAnOlderNoticeNoLongerCountsAndMustBeRenewed`) |
+| 10 | A second class (`DeviceService`) calls `TenantContext.systemJob(...)` | **Caught** by `ArchitectureTest.onlyTheRetentionCodeMayCreateTheBackgroundJobContext` |
+| 11 | The start-order fix (`SettingsBeforeMigrations`) removed | **Caught**: 2 tests of `StartOrderTest` failed (the database was migrated although the secret was missing) |
+| 12 | One environment variable name misspelt in `application.yml` | **Caught** by `ConfigDefaultsTest` |
 
-## 4. Real-configuration smoke test
+After every one of these the changed file was restored and compared byte for byte.
 
-The 134 tests use test settings. A separate manual check ran the application with its **real configuration path** (`application.yml` + environment variables + the database from `docker-compose.yml`), because that path is not covered by the tests above. Details of the last run:
+**Honest notes about the mutation checks.** The first two attempts of the Phase 5 script were **invalid**: Maven never started (a wrong script path, then the wrong `bash` on Windows), and the script printed "NOT CAUGHT" with an empty test list, which is not a result. I noticed the empty summary, changed the script to report "DID NOT RUN" in such a case, and only the third run counts. One more planned change was defined but never run and is not claimed. Limits of the whole check: hand-picked changes, not a systematic mutation-testing tool (such as PIT); only some tables and rules were mutated, the rest is covered by direct tests that were not mutated.
 
-The script used a throw-away database from `docker-compose.yml` (port 55432) with random one-time passwords, started the application on port 18080 from the compiled classes with JDK 21, and removed everything afterwards. Results of the clean run:
+## 4. Real-configuration smoke test (Phase 5 run)
+
+The 222 tests use test settings. A separate manual check runs the application with its **real configuration path** (`application.yml` + environment variables + the database from `docker-compose.yml`). The script used a throw-away database from `docker-compose.yml` (port 55432) with random one-time passwords, started the application on port 18080 from the compiled classes with JDK 21, and removed everything afterwards. Phase 5 run, one run, all expected results on the first attempt:
 
 | Check | Result |
 |---|---|
 | `docker compose config` without the owner password | stops with `Set STRESSGUARD_DB_OWNER_PASSWORD in .env` |
 | Local database from the compose file | becomes `healthy` |
-| Attributes of the application role created by `database/init/01_roles.sh` | superuser: false, bypass-RLS: false, create-db: false, create-role: false |
-| Application started **without** a JWT secret | does not start (exit code 1), names `stressguard.security.jwtSecret` |
-| Application started with a **too short** secret (5 characters) | does not start (exit code 1), names the same property |
-| Application started with the real configuration | `/actuator/health` answers `200 UP` |
-| First Super Admin from the two environment variables | created once; login answers 200 with role `SUPER_ADMIN` |
-| Company registration with a password that contains the e-mail name | `400 WEAK_PASSWORD` |
-| Company registration with a good password | `201`, role `ORG_ADMIN` |
-| Invite an employee (development flag on) | `201`, activation token returned in the response |
-| Activate the invitation, then log in as the employee | `204`, then `200` |
-| Employee lists people | `403` |
-| Company admin lists people | `200` |
-| Super Admin lists people | `403` |
-| Super Admin lists organisations | `200` |
-| Request without a token | `401` |
-| OpenAPI document | `200` |
-| Direct database session as `stressguard_app`, no tenant context: `users`, `organizations`, `audit_logs` | 0 rows each, although the owner sees 3 users |
-| The same session runs `DELETE FROM users` and `UPDATE audit_logs ...` | both refused: `permission denied` |
-| The four secrets of the run (JWT secret, both database passwords, bootstrap password) searched in the application log | 0 occurrences |
+| Attributes of the application role | superuser: false, bypass-RLS: false, create-db: false, create-role: false |
+| Application started **without** a JWT secret, and with a **too short** one (5 characters) | does not start (exit code 1), names `stressguard.security.jwtSecret` |
+| **The database after those two refused starts** | **0 tables, no Flyway history table** (this is the fix of limit 16a: before Phase 5, migrations ran first) |
+| Application started with the real configuration | `/actuator/health` answers `200 UP`; migrations 1 to 6 applied; 20 tables in the schema (16 specified + `role_permissions`, `refresh_tokens`, `one_time_tokens`, `biometric_daily_summaries`) |
+| First Super Admin from the two environment variables; company registration; invitation; activation; logins | as in Phase 3 (`201`, `204`, `200`; weak password `400 WEAK_PASSWORD`) |
+| Employee lists people / admin lists people / Super Admin lists people / no token | `403` / `200` / `403` / `401` |
+| Employee reads the consent state | both purposes `granted: false`, policy version 1 |
+| Employee sends summaries **before** consent | `403 CONSENT_REQUIRED` |
+| Employee gives consent, registers a simulator device, sends two summaries (one simulated, one typed in) | `201`, `{received 2, accepted 2, duplicates 0}` |
+| Employee sends the same two again | `200`, `{accepted 0, duplicates 2}` |
+| Invalid batch (heart rate 999, MEASURED from a simulator) | `400 VALIDATION_FAILED`, first error field `records[0].heartRateBpm` |
+| Employee reads own summaries | `200`, 2 items |
+| **Company administrator** reads summaries / lists devices | `200`, **0 items** each: the administrator sees nothing of the employee |
+| Super Admin reads summaries | `403` |
+| No token; another person's device id | `401`; `404` |
+| OpenAPI document | `200`, **42** operations |
+| Database as `stressguard_app`, no tenant context: `users`, `organizations`, `audit_logs`, `biometric_records`, `devices`, `consent_records` | 0 rows each; the owner sees 3 users, 2 summaries, 1 device, 1 consent row |
+| Application role tries `DELETE FROM users`, edit the audit log, `DELETE FROM consent_records`, edit a measurement | all four: `permission denied` |
+| **Owner** (even the owner) edits the consent log; stores a MEASURED record on the simulator device | refused by the triggers: "consent_records is append-only", "source MEASURED does not match device type SIMULATOR" |
+| Audit rows of the two batches mention a heart value | 0 (2 batch events exist) |
+| The four secrets of the run searched in the application log | 0 occurrences |
 | Clean-up | test application stopped, container and volume removed, port 18080 free |
 
-**What the smoke test found:** the application starts and migrates the database *before* it notices a missing or short JWT secret (it never serves a request in that case). This is recorded as limit 16a in `SECURITY.md`.
-
 **Honest notes about this check:**
-- It took three runs. Run 1 was invalid: my script started the application with the computer's older Java 17, so nothing started; its two "refuses to start" results were false positives and are not counted. Run 2 was also partly invalid: the script used a password containing the e-mail name, which the application correctly refused, and the script's clean-up left the test application running until I stopped it by hand. Only run 3 is reported above.
-- It is a manual check, run once. The script lives outside the repository (it contains paths of the development PC) and is **not** part of the automated suite.
+- It is a manual check, run once for Phase 5. The script lives outside the repository (it contains paths of the development PC) and is **not** part of the automated suite. It is an adapted copy of the Phase 3 script; the Phase 3 run needed three attempts (the first used the computer's older Java 17, the second a password containing the e-mail name), which is why only the last one was reported then.
 - It ran from compiled classes, not from a packaged jar.
+- The daily retention job did not run during it (it fires at 03:30). The retention logic is covered by `RetentionTest`, which calls it directly at a pretend date.
+- The "audit rows mention a heart value" check searches for the words and a few numbers; it can only produce false alarms, not hide a value.
 
 ## 5. How to run
 
@@ -106,20 +137,22 @@ The script used a throw-away database from `docker-compose.yml` (port 55432) wit
 cd backend
 mvn verify                         # everything
 mvn test -Dtest=ArchitectureTest   # one class
-mvn test -Dtest="DatabaseSecurityTest,TenantIsolationTest"
+mvn test -Dtest="DatabaseSecurityTest,PersonalDataSecurityTest,MigrationTest"
 ```
 
 Test reports are written to `backend/target/surefire-reports`.
 
 ## 6. What was NOT tested (do not assume it works)
 
-- **Load and performance**: no load test, no latency numbers, no capacity statement. The in-memory rate limiter and the per-request database lookup were never measured under load.
-- **More than one application instance**: not run; the rate limiter would not be shared.
+- **Load and performance**: no load test, no latency numbers, no capacity statement. This includes the ingestion endpoint with 1000 records, the paged lists on large tables, the indexes (their usefulness was never measured with a query plan on realistic volumes) and the retention statement. The tests use a few hundred rows at most.
+- **The scheduled run itself.** `RetentionTest` proves that exactly one daily task is registered and that running the logic works. Nobody waited for 03:30 and watched it fire.
+- **A real wearable.** Nothing in this phase talks to a device. The tests send made-up records, labelled `SIMULATED` or `USER_ENTERED`.
+- **More than one application instance**: not run. The rate limiter is not shared; two retention jobs on two instances are safe by design (the second finds nothing) but were not tested.
 - **Security testing by someone else**: no penetration test, no fuzzing, no automated vulnerability or dependency scan, no static analysis tool.
 - **Browsers and any frontend**: there is none yet.
-- **E-mail, password reset, MFA**: do not exist.
-- **Waiting for real time to pass.** Expiry is tested by putting the stored expiry time into the past (refresh-token expiry, the 30-day hard end of a session, activation-token expiry) or by forging an already expired access token. Nobody waited 15 minutes, 7 days or 30 days. The 15-minute account lock timing was not tested by waiting either.
-- **Backup, restore, migration of existing data, upgrade from an older schema**: the migrations were only ever applied to an empty database.
+- **E-mail, password reset, MFA, erasure and export of a person's data**: do not exist.
+- **Waiting for real time to pass.** Expiry is tested by putting the stored expiry time into the past or by forging an already expired token, and the retention job runs at a pretend date. Nobody waited 15 minutes, 7 days, 30 days or 90 days. The 15-minute account lock timing was not tested by waiting either.
+- **Backup, restore**: not tested. Upgrade from an older schema **is** now tested (`MigrationTest`: version 3 with data to version 6, existing rows kept), but only from version 3 and only with the small data set the test creates.
 - **Other operating systems and database versions**: tests ran on Windows with PostgreSQL 16 only.
 - **A real client address behind a proxy**: not tested (known limit 12 in `SECURITY.md`).
 - **Code coverage** was not measured, so there is no coverage percentage. The tests were designed around the endpoint list and the security rules, not around a coverage number.

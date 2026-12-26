@@ -1,4 +1,4 @@
-# Installation (Phase 3: backend only)
+# Installation (backend only, Phase 3 and Phase 5)
 
 This page gets the backend running on your own computer, and shows how to run the tests. There is no frontend or AI engine yet.
 
@@ -36,8 +36,8 @@ mvn verify
 ```
 
 - The first run downloads the Maven libraries and the Docker image `postgres:16-alpine` (about 435 MB on disk) and a small helper image (`testcontainers/ryuk`, about 1 MB). Later runs reuse them.
-- Expect 134 tests. On the development PC, with the libraries and image already downloaded, the full run took about 41 seconds (one measured run; your time will differ). Every number in `TESTING.md` is from real runs.
-- If Docker is not running, the database tests fail with a clear Testcontainers message. The tests that need no database (about 34) still run.
+- Expect 222 tests. On the development PC, with the libraries and image already downloaded, the full run took about one minute (58 seconds in the last measured run; your time will differ). Every number in `TESTING.md` is from real runs.
+- If Docker is not running, the database tests fail with a clear Testcontainers message. The tests that need no database (43) still run.
 
 Windows tip: very long folder paths can break the Maven or Python tools. Keep the project in a short path such as `C:\dev\stressguard`.
 
@@ -86,7 +86,9 @@ cd backend
 mvn spring-boot:run
 ```
 
-On start the application: runs the three database migrations as the owner role, connects as the restricted application role, and (if both bootstrap variables are set and no platform organisation exists) creates the first Super Admin. It **refuses to start** when the JWT secret is missing or shorter than 32 characters.
+On start the application: checks its settings, runs the six database migrations as the owner role, connects as the restricted application role, and (if both bootstrap variables are set and no platform organisation exists) creates the first Super Admin. It **refuses to start** when the JWT secret is missing or shorter than 32 characters, and it does that **before** it touches the database.
+
+Optional settings for the daily clean-up of old biometric summaries and the privacy-notice version are listed at the end of `.env.example` (`STRESSGUARD_RETENTION_*`, `STRESSGUARD_PRIVACY_POLICY_VERSION`). The defaults are safe: the job is on, raw summaries are kept 90 days, daily summaries 730 days.
 
 Check that it is alive:
 

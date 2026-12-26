@@ -97,8 +97,9 @@ class DatabaseSecurityTest {
                 SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity ORDER BY 1
                 """);
-        assertThat(protectedTables).containsExactly("audit_logs", "branches", "departments", "one_time_tokens",
-                "organizations", "refresh_tokens", "users");
+        assertThat(protectedTables).containsExactly("audit_logs", "biometric_daily_summaries", "biometric_records", "branches",
+                "consent_records", "departments", "devices", "notifications", "one_time_tokens", "organizations",
+                "refresh_tokens", "reports", "stress_predictions", "user_baselines", "users", "wellness_recommendations");
     }
 
     @Test
@@ -108,7 +109,8 @@ class DatabaseSecurityTest {
                 SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity ORDER BY 1
                 """);
-        assertThat(others).containsExactlyInAnyOrder("flyway_schema_history", "permissions", "role_permissions", "roles");
+        // model_versions: the model cards. No personal data, no org_id, read-only for the application role.
+        assertThat(others).containsExactlyInAnyOrder("flyway_schema_history", "model_versions", "permissions", "role_permissions", "roles");
     }
 
     // ------------------------------------------------------------------------------------ fail closed
@@ -119,7 +121,9 @@ class DatabaseSecurityTest {
         branch(a, "b");
         user(a, "closed-" + UUID.randomUUID() + "@example.test");
         try (Connection c = Database.app()) {
-            for (String table : List.of("organizations", "branches", "departments", "users", "refresh_tokens", "one_time_tokens", "audit_logs")) {
+            for (String table : List.of("organizations", "branches", "departments", "users", "refresh_tokens", "one_time_tokens", "audit_logs",
+                    "devices", "consent_records", "biometric_records", "biometric_daily_summaries", "stress_predictions", "user_baselines",
+                    "wellness_recommendations", "notifications", "reports")) {
                 assertThat(Database.count(c, "SELECT count(*) FROM " + table)).as(table + " without context").isZero();
             }
             assertThatThrownBy(() -> update(c, "INSERT INTO branches (org_id, name) VALUES (?, 'x')", a))
