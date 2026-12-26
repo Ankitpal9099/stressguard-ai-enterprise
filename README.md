@@ -104,4 +104,4 @@ Phase 3 backend core (done) -> **Phase 5 database and API (done, this state)** -
 
 ## Licence
 
-No licence has been chosen yet. Until the owner picks one, all rights are reserved.
+MIT. See the `LICENSE` file. The licence covers the code and documents only. It is not a promise that the software is safe or legal to use with real people's data. Read `documentation/SECURITY.md` (the limits list) first.
