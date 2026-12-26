@@ -8,10 +8,17 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 - `backend/Dockerfile` (two stages: Maven build, then a Java 21 runtime image) and `backend/.dockerignore`. The image runs as a non-root user (10001), holds no secrets or settings values, and has a health check on `/actuator/health`. It was built and smoke-tested once on one PC (`TESTING.md`, section 4b). It has not been run on a hosting platform.
 - The two base images (`maven:3-eclipse-temurin-21-alpine`, `eclipse-temurin:21-jre-alpine`) were downloaded from Docker Hub with the owner's approval.
+- `backend/docker/entrypoint.sh` and the PostgreSQL 16 client in the image: builds the JDBC URL from a platform connection string and, only with `STRESSGUARD_INIT_APP_ROLE=true`, creates or refreshes the restricted database role. Tested locally (`TESTING.md` 4c), including restart and three failure cases.
+- `render.yaml`, a Render Blueprint. **Never applied**: Render refused the plan because the workspace was at its limit of 25 resources (`DEPLOYMENT.md` section 4).
+- A **test copy on one PC** with a temporary Cloudflare quick-tunnel link was run and checked (`DEPLOYMENT.md` section 5, `TESTING.md` 4d). It is not hosting.
+
+### Found, not fixed
+
+- Error responses from the security layer declare `charset=ISO-8859-1` instead of UTF-8 (`TESTING.md` 4d).
 
 ### Not changed
 
-- No application code and no migration changed. The 222 tests were not re-run for this entry because only the Dockerfile and documents were added.
+- No application code and no migration changed. The 222 tests were not re-run for this entry because only the Dockerfile, the start-up script, `render.yaml` and documents were added.
 
 ## 0.2.0-SNAPSHOT - Phase 5: database and API (2026-12-25)
 

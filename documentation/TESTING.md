@@ -177,6 +177,24 @@ Section 4b tested the first image. Afterwards `backend/docker/entrypoint.sh` and
 
 **Honest notes about this check:** same as 4b (manual, one run, local PostgreSQL 16 where the owner is a superuser). It does **not** prove that Render's database user has the CREATEROLE privilege: the failure case above shows what happens if it does not. The script was written and tested once; it passed on the first run.
 
+## 4d. Test copy on one PC through a public link (checked 2026-12-26)
+
+The image from 4c ran on one PC with a throw-away database and `cloudflared` (a Cloudflare quick tunnel). `cloudflared` was downloaded from Cloudflare's official GitHub release; its SHA-256 matched the release notes and Windows reported a valid signature from Cloudflare, Inc. before it was run. The checks below went through the public `https://...trycloudflare.com` link, read-only or refused on purpose.
+
+| Check | Result |
+|---|---|
+| `/actuator/health` | HTTP 200, `UP` |
+| HTTPS certificate | accepted without any "ignore certificate" option |
+| `/v3/api-docs` and the Swagger page | HTTP 200 (public: known limit) |
+| `/api/v1/users` and `/api/v1/biometrics` without a token | HTTP 401 |
+| Login with unknown e-mail and password | HTTP 401 |
+| Register with the password `weak` | HTTP 400 `WEAK_PASSWORD`; users in the database stayed 0 |
+| Stop and start with the helper scripts | everything stopped (link, app, database); started again, healthy, with a **new link**; the old link answered HTTP 530 |
+
+**Found while checking, not fixed:** error responses produced by the security layer (for example the 401) declare `Content-Type: application/problem+json;charset=ISO-8859-1`. The messages are plain English, so nothing is garbled today, but the character set should be UTF-8.
+
+**Honest notes:** the full account and privacy flow of 4c was **not** repeated through the tunnel, and no write was made through it. The tunnel was not load-tested. The link is public, and company registration is open to anyone who has it.
+
 ## 5. How to run
 
 ```powershell
