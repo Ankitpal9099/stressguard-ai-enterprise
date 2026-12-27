@@ -52,7 +52,7 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
     onSessionEnded(why);
   };
 
-  async function raw(method, url, { body, token, timeout = timeoutMs } = {}) {
+  async function raw(method, url, { body, token, timeout = timeoutMs, asBlob = false } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     const headers = { Accept: "application/json" };
@@ -76,7 +76,14 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
     const retryAfter = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
     let data = null;
     const type = res.headers.get("Content-Type") || "";
-    if (res.status !== 204 && type.includes("json")) {
+    if (asBlob && res.ok) {
+      // a file to save (the download of the person's own data): kept as it is, never parsed or shown
+      try {
+        data = await res.blob();
+      } catch {
+        throw new ApiError({ status: res.status, code: "DOWNLOAD_INTERRUPTED", requestId });
+      }
+    } else if (res.status !== 204 && type.includes("json")) {
       try {
         data = await res.json();
       } catch {
@@ -90,7 +97,7 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
         requestId: (data && data.requestId) || requestId, errors: data && Array.isArray(data.errors) ? data.errors : null, retryAfter,
       });
     }
-    return { status: res.status, data, requestId };
+    return { status: res.status, data, requestId, disposition: res.headers.get("Content-Disposition") };
   }
 
   function query(params) {
@@ -120,17 +127,27 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
   }
 
   /** A call that needs a signed-in person. */
-  async function authed(method, path, { body, params } = {}) {
+  async function authedFull(method, path, { body, params, timeout, asBlob } = {}) {
     const session = readSession();
     if (!session) throw new ApiError({ status: 401, code: "UNAUTHORIZED" });
     const url = apiBase + path + query(params);
     try {
-      return (await raw(method, url, { body, token: session.accessToken })).data;
+      return await raw(method, url, { body, token: session.accessToken, timeout, asBlob });
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) throw e;
     }
     const fresh = await renew();
-    return (await raw(method, url, { body, token: fresh })).data;
+    return raw(method, url, { body, token: fresh, timeout, asBlob });
+  }
+
+  async function authed(method, path, options) {
+    return (await authedFull(method, path, options)).data;
+  }
+
+  /** The file name the server suggests, but only if it is a plain, safe name; otherwise a fixed one. */
+  function fileNameFrom(disposition) {
+    const m = /filename="([A-Za-z0-9._-]{1,80})"/.exec(disposition || "");
+    return m ? m[1] : "stressguard-my-data.json";
   }
 
   const take = (data) => {
@@ -183,5 +200,15 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
     analyse: (basis, asOf) => authed("POST", "/analyses", { body: asOf ? { basis, asOf } : { basis } }),
     predictions: (params) => authed("GET", "/predictions", { params }),
     deletePredictions: () => authed("DELETE", "/predictions"),
+
+    /** Everything stored about the signed-in person, as one JSON file. Resolves to { blob, filename }. */
+    async exportData() {
+      const res = await authedFull("GET", "/me/export", { asBlob: true, timeout: 120000 });
+      return { blob: res.data, filename: fileNameFrom(res.disposition) };
+    },
+    /** Erases the account and all its data for good. Needs the current password and the word DELETE. */
+    eraseAccount: ({ password, confirmation }) => authed("POST", "/me/erasure", { body: { password, confirmation } }),
+    /** The account is gone: forget the tokens here without asking the server (it would refuse them). */
+    forgetSession: () => store.removeItem(SESSION_KEY),
   };
 }

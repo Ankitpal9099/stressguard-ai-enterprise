@@ -80,7 +80,8 @@ export function consentView({ items, policy, busyPurpose, onToggle }) {
       h("p", null, "This short text is the whole privacy notice of this test copy. A full, legally reviewed privacy notice does not exist yet, and nobody has checked this service against data-protection law."),
       h("ul", null,
         h("li", null, "Turning a consent off stops new use at once. It does not delete what is already stored."),
-        h("li", null, "Your stored summaries, demo or real, cannot be deleted from this screen or from the API yet. Your saved results can (see \"Your saved results\")."),
+        h("li", null, "You can download everything stored about you, or erase your account and all your data for good, in the box \"Your account and data\" further down. Your saved results can also be deleted on their own (see \"Your saved results\")."),
+        h("li", null, "A security log of what was done in your account (times, IP address, browser text) cannot be erased. It holds no e-mail, no name, no reading and no result. Copies that the hosting provider may keep in its own backups are outside this page."),
         h("li", null, "Each change is written to a log that cannot be edited."))));
 }
 
@@ -119,8 +120,8 @@ export function bandView({ supported, canConnect, phase, detail, message, ack, o
         running || busy ? null : h("div", { class: "switch" },
           h("input", { id: "band-ack", type: "checkbox", checked: ack ? true : undefined, "aria-describedby": "band-ack-hint", onChange: (e) => onAck(e.target.checked) }),
           h("label", { for: "band-ack" },
-            h("span", { class: "switch-title" }, "Readings I store here cannot be deleted yet"),
-            h("span", { class: "switch-text", id: "band-ack-hint" }, "I understand this is a test copy without a reviewed privacy notice, and that stored readings cannot be deleted from it. I connect only my own band. Tip: sign up with a made-up e-mail address, so the readings are not tied to who you are."))),
+            h("span", { class: "switch-title" }, "I know what I am storing, and that I can erase it"),
+            h("span", { class: "switch-text", id: "band-ack-hint" }, "I understand this is a test copy without a reviewed privacy notice. I can download or erase everything I store (see \"Your account and data\"); a security log of my actions stays. I connect only my own band. Tip: sign up with a made-up e-mail address, so the readings are not tied to who you are."))),
         running
           ? h("button", { type: "button", class: "btn btn-block", id: "band-stop", onClick: onStop }, "Stop and send what is finished")
           : h("button", { type: "button", class: "btn btn-primary btn-block", id: "band-connect", disabled: !canConnect || !ack || busy ? true : undefined, onClick: onConnect },
@@ -394,4 +395,60 @@ export function historyView({ page, onOpen, onDelete, onPage, deleting }) {
         h("span", { class: "small muted" }, `Page ${page.page + 1} of ${Math.max(1, page.totalPages)} · ${page.totalItems} saved`),
         h("button", { type: "button", class: "btn", disabled: page.page + 1 >= page.totalPages ? true : undefined, onClick: () => onPage(page.page + 1) }, "Older")),
       h("button", { type: "button", class: "btn btn-danger", id: "delete-all", disabled: deleting ? true : undefined, onClick: onDelete }, "Delete all my saved results")));
+}
+
+// ------------------------------------------------------------------------------------------------ your account and data
+
+/** The word that has to be typed before an account is erased. The server checks it too. */
+export const ERASE_WORD = "DELETE";
+
+/** The box "Download my data". It is drawn on its own, so a half-typed erase form is never wiped by a download. */
+export function exportView({ busy, message, onExport }) {
+  return h("section", { class: "account-part", "aria-labelledby": "export-h" },
+    h("h3", { id: "export-h" }, "Download my data"),
+    h("p", { class: "small muted" },
+      "One JSON file with everything stored about you: your account, consents, devices, readings, daily summaries, saved results and the log entries about your own actions. It never holds your password or anybody else's data. The file is not encrypted: keep it somewhere safe."),
+    h("button", { type: "button", class: "btn", id: "export-btn", disabled: busy ? true : undefined, onClick: onExport },
+      busy ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, busy ? "Preparing your file..." : "Download my data"),
+    message || null);
+}
+
+/** The box "Delete my account": first a short text and one button, then (after the button) the form. */
+export function eraseView({ open, bandOn, onOpen, onCancel, onSubmit }) {
+  return h("section", { class: "account-part account-danger", "aria-labelledby": "erase-h" },
+    h("h3", { id: "erase-h" }, "Delete my account"),
+    h("p", { class: "small muted" },
+      "This erases your account and everything stored about you: readings, daily summaries, saved results, devices, consents and sign-in sessions. It cannot be undone, and the same e-mail address can be used again afterwards."),
+    h("p", { class: "small muted" },
+      "What stays: a security log of what was done in your account (times, IP address, browser text). It holds no e-mail, no name, no reading and no result. Copies in the hosting provider's own backups are outside this page. Download your data first if you want to keep a copy."),
+    open
+      ? h("form", { class: "form", id: "erase-form", novalidate: true, onSubmit },
+        bandOn ? h("p", { class: "small" }, h("strong", null, "Your band will be disconnected first."), " Minutes that are not finished yet are thrown away.") : null,
+        h("div", { class: "field" },
+          h("label", { for: "erase-password" }, "Your password"),
+          h("input", { id: "erase-password", name: "password", type: "password", autocomplete: "current-password", required: true, maxlength: 128 })),
+        h("div", { class: "field" },
+          h("label", { for: "erase-word" }, `Type the word ${ERASE_WORD} in capital letters`),
+          h("input", { id: "erase-word", name: "confirmation", type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", required: true, maxlength: 20, "aria-describedby": "erase-word-hint" }),
+          h("p", { class: "hint", id: "erase-word-hint" }, "This is the last step. There is no way back.")),
+        h("div", { class: "form-msg", id: "erase-msg", role: "alert" }),
+        h("div", { class: "row-actions" },
+          h("button", { type: "button", class: "btn", id: "erase-cancel", onClick: onCancel }, "Keep my account"),
+          h("button", { type: "submit", class: "btn btn-danger", id: "erase-submit" }, "Erase my account for good")))
+      : h("button", { type: "button", class: "btn btn-danger", id: "erase-open", onClick: onOpen }, "Delete my account..."));
+}
+
+const REMOVED_LABELS = [
+  ["biometricRecords", "readings"], ["dailySummaries", "daily summaries"], ["analysisResults", "saved results"],
+  ["devices", "devices"], ["consentRecords", "consent entries"], ["sessions", "sign-in sessions"],
+];
+
+/** "Removed: 12 readings, 1 saved result, ..." from the counts the server sends back (only counts that are above zero). */
+export function erasureSummary(removed) {
+  const r = removed && typeof removed === "object" ? removed : {};
+  const parts = REMOVED_LABELS
+    .map(([key, label]) => [Number(r[key]), label])
+    .filter(([n]) => Number.isFinite(n) && n > 0)
+    .map(([n, label]) => `${n} ${n === 1 ? label.replace(/ies$/, "y").replace(/s$/, "") : label}`);
+  return parts.length ? "Removed: " + parts.join(", ") + "." : "There was no data besides the account itself.";
 }

@@ -66,7 +66,7 @@ class ApiContractTest extends WellnessTestBase {
         imaginary.removeAll(real);
         assertThat(undocumented).as("endpoints that exist but are not described").isEmpty();
         assertThat(imaginary).as("endpoints that are described but do not exist").isEmpty();
-        assertThat(real.size()).as("the application has 45 endpoints").isEqualTo(45);
+        assertThat(real.size()).as("the application has 47 endpoints").isEqualTo(47);
     }
 
     @Test

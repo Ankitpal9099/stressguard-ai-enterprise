@@ -7,7 +7,7 @@ Base path: `/api/v1`. All bodies are JSON. The machine-readable description (Ope
 
 Both are public in this phase (see the limits in `SECURITY.md`).
 
-This API has **45 endpoints** (32 from Phase 3, 10 from Phase 5, 3 for the analysis). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
+This API has **47 endpoints** (32 from Phase 3, 10 from Phase 5, 3 for the analysis, 2 for the person's own data rights). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
 
 ## Authentication
 
@@ -164,6 +164,22 @@ The error text never contains anything the engine said. The answer for the same 
 
 - `GET /predictions?from=&to=&page=&size=` - your stored results, newest first (`from` inclusive, `to` exclusive, on the start of the analysed window). Each item: `id`, `windowStart`, `windowEnd`, `stressIndex`, `level`, `confidence`, `dataBasis`, `inputRecordCount`, `model` (name, version, `clinicallyValidated`), `explanation`, `createdAt`.
 - `DELETE /predictions` - deletes **all** your stored results and answers `{ "deleted": n }` (audited by count only). Withdrawing `STRESS_ANALYSIS` consent does not delete them; this does.
+
+## Your own account and data (data rights)
+
+Both calls work on the **signed-in person only**. There is no id in the request, so nobody can name somebody else. They are open to every role except the platform operator (`SUPER_ADMIN`, who has no personal readings).
+
+### `GET /me/export`
+
+Downloads one JSON file (`Content-Disposition: attachment; filename="stressguard-my-data-YYYY-MM-DD.json"`, `Cache-Control: no-store`) with: `account` (without the password hash), `organisation` (id, name, type, status), `consents`, `devices`, `biometricRecords`, `dailySummaries`, `analysisResults`, `baselines`, `recommendations`, `notifications`, `reports` and `accountEvents` (the security-log entries about the person's own actions). The `source` of every reading says `MEASURED`, `USER_ENTERED` or `SIMULATED`. It never holds the password hash, the hashes of sign-in sessions, or anybody else's data. The file is streamed in chunks of 1,000 rows. The call is audited as `DATA_EXPORTED` with row counts only. Limit: 6 calls per person per 10 minutes (then `429 RATE_LIMITED` with `Retry-After`).
+
+### `POST /me/erasure`
+
+Body: `{ "password": "<the current password>", "confirmation": "DELETE" }`. A wrong password answers `400 WRONG_PASSWORD` and counts towards the sign-in lock (5 wrong answers lock the account for 15 minutes). A correct one erases, in one transaction: readings, daily summaries, analysis results, baselines, recommendations, notifications, reports, devices, consent entries, sign-in sessions and the person. If nobody is left in the organisation, its name is replaced by `Erased account` and it is suspended (the row stays because the security log refers to it). The answer is `{ "erased": true, "removed": { counts... }, "stillKept": [ plain-words list ] }`; the access token stops working at once. The call is audited as `ACCOUNT_ERASED` (counts only).
+
+Refused with `409`: `LAST_ADMIN` (the only administrator of a company that still has other people: hand over first) and `PLATFORM_OPERATOR`. Limit: 6 calls per person per 10 minutes.
+
+**What an erasure does not remove:** the append-only security log (old person id, times, IP addresses, browser texts, a few typed texts such as a device name; no e-mail, name, reading or result) and any copy in the hosting provider's own backups. The answer says so.
 
 ## Lists
 

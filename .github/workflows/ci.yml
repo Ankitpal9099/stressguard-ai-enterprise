@@ -1,0 +1,88 @@
+# Continuous checks for StressGuard AI Enterprise.
+# Every push to main and every pull request runs all four jobs. A red job means: do not merge, do not deploy.
+# This file only describes the checks. The result of a run is shown on GitHub (Actions tab); a run that has not
+# happened yet proves nothing.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Java 21, real PostgreSQL in Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # The tests start a throw-away PostgreSQL 16 with Testcontainers (Docker is part of the runner).
+      - name: Build and test
+        working-directory: backend
+        run: mvn -B verify
+
+  ai-engine:
+    name: AI engine (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-engine/requirements-dev.txt
+      - name: Install
+        working-directory: ai-engine
+        run: python -m pip install -r requirements-dev.txt
+      - name: Test
+        working-directory: ai-engine
+        run: python -m pytest -p no:cacheprovider
+      # Looks the pinned packages up in the public vulnerability database. It fails the job when one is known to be affected.
+      - name: Known vulnerabilities in the engine's packages
+        working-directory: ai-engine
+        run: |
+          python -m pip install pip-audit==2.10.1
+          python -m pip_audit -r requirements.txt --strict
+
+  web:
+    name: Web screen (Node, no dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Test
+        working-directory: web
+        run: node --test test/
+
+  secrets:
+    name: No secrets in the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan tracked files for key and password patterns
+        run: bash .github/scripts/scan-for-secrets.sh

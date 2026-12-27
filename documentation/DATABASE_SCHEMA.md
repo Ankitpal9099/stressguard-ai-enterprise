@@ -277,7 +277,22 @@ Least privilege, granted in `V2` and `V5`:
 | `stress_predictions` | SELECT, INSERT, DELETE; **no UPDATE** - a result is what was said at that moment. Both policies need `user_id = app_user()`, so the person can insert and delete only their own |
 | `user_baselines`, `wellness_recommendations`, `notifications`, `reports` | SELECT only, until the phase that writes them |
 
-Consequences, all covered by tests: the application cannot delete people, devices or organisations, cannot change an `org_id` or an e-mail address, cannot edit or erase audit history, cannot edit a measurement, and cannot rewrite what a person consented to.
+Consequences, all covered by tests: the application cannot delete people, devices or organisations **directly**, cannot change an `org_id` or an e-mail address, cannot edit or erase audit history, cannot edit a measurement, and cannot rewrite what a person consented to.
+
+### The one controlled exception: `erase_person(uuid)` (V8)
+
+The application role has `EXECUTE` on one function and still no `DELETE` right on `users`, `devices` or `consent_records`. The function belongs to the migration owner (`SECURITY DEFINER`, fixed `search_path`) and:
+
+1. raises `42501` unless the given person IS `app_user()` (the person the connection wrapper wrote from the signed-in token, never from request data) and `app_org()` is set;
+2. locks the person's row; raises `SG404` if it is not there; raises `SG409 PLATFORM_OPERATOR` for the Super Admin and `SG409 LAST_ADMIN` for the only active Org Admin of a company with other people;
+3. sets the transaction-local flag `app.erasing = 'on'` (read by `app_erasing()`), which opens three narrow `DELETE` policies (own rows of `consent_records`, `biometric_records`, `biometric_daily_summaries`) and the single carve-out in the consent-log trigger (`DELETE` only while erasing; `UPDATE` and `TRUNCATE` stay blocked for everybody);
+4. deletes the person's rows in foreign-key order and the person, and **fails (rolls everything back) if the person's own row could not be deleted**, because row-level security hides rows instead of raising an error;
+5. if nobody is left in the organisation, renames it `Erased account`, gives it the slug `erased-<id>` and suspends it (the row stays: `audit_logs.org_id` refers to it);
+6. returns the number of rows removed per table as JSON.
+
+Why a test database with a superuser owner is not enough: a superuser ignores row-level security, so such a test could not notice a policy that wrongly blocks the function. `StrictOwnerErasureTest` therefore migrates a fresh database as an ordinary role (like a managed host) and runs the erasure through the application role there.
+
+`audit_logs` is untouched by the function (append-only for every role).
 
 ## Retention strategy
 

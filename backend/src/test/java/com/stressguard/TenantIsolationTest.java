@@ -309,6 +309,9 @@ class TenantIsolationTest extends TwoCompanyTest {
                 // own data only: covered by theOwnDataEndpointsNeverShowOrAcceptAnotherOrganisationsData and the person-level tests
                 "GET /api/v1/consents", "PUT /api/v1/consents/{purpose}", "GET /api/v1/devices", "POST /api/v1/devices",
                 "GET /api/v1/biometrics", "POST /api/v1/biometrics", "GET /api/v1/biometrics/daily",
+                // download and erasure of the own account: no id in the request, only the signed-in person; AccountDataTest proves
+                // that the download holds nobody else's data and that the erasure function refuses any person but the caller
+                "GET /api/v1/me/export", "POST /api/v1/me/erasure",
                 // the analysis: AnalysisIsolationTest (another company, a colleague, an administrator, a smuggled person id)
                 "POST /api/v1/analyses", "GET /api/v1/predictions", "DELETE /api/v1/predictions"));
 

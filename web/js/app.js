@@ -4,12 +4,13 @@
 import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
+import { formatBytes } from "./format.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
 import { Collector } from "./band.js";
 import { BandConnection, bluetoothAvailable, describeBandError } from "./ble.js";
 import {
-  alertBox, analyseView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, errorBox, historyView, insufficientView,
-  resultView, storedView, waiting,
+  alertBox, analyseView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
+  exportView, historyView, insufficientView, resultView, storedView, waiting,
 } from "./views.js";
 
 const DEMO_DEVICE = "Browser demo (made up)";
@@ -41,6 +42,7 @@ const state = {
   historyMessage: null,
   hasResult: false,
   band: { phase: "idle", detail: null, message: null, ack: false },
+  account: { exporting: false, exportMessage: null, eraseOpen: false },
 };
 
 // ------------------------------------------------------------------------------------------------ the server light
@@ -73,6 +75,10 @@ function showSignedOut(message) {
   Object.assign(state, { user: null, consents: null, history: null, historyPage: 0, hasResult: false, progress: null, dataMessage: null, historyMessage: null });
   state.counts = { SIMULATED: null, MEASURED: null, USER_ENTERED: null };
   state.newest = {};
+  state.account = { exporting: false, exportMessage: null, eraseOpen: false };
+  // the erase form holds a typed password: it must not stay in the page for the next person
+  replace($("erase-body"));
+  replace($("export-body"));
   $("signed-in").hidden = true;
   $("who").hidden = true;
   $("signed-out").hidden = false;
@@ -106,6 +112,7 @@ async function enterApp(user) {
   replace($("band-body"), "");
   replace($("analyse-body"), "");
   replace($("history-body"), waiting("Loading..."));
+  renderAccount();
   $("main").focus();
   await Promise.all([loadConsents(), loadCounts(), loadHistory(0)]);
 }
@@ -445,6 +452,108 @@ async function doDelete() {
   await loadHistory(0);
   state.historyMessage = null;
   renderSteps();
+}
+
+// ------------------------------------------------------------------------------------------------ your account and data
+
+function renderAccount() {
+  renderExport();
+  renderErase();
+}
+
+function renderExport() {
+  replace($("export-body"), exportView({ busy: state.account.exporting, message: state.account.exportMessage, onExport: downloadMyData }));
+}
+
+function renderErase() {
+  replace($("erase-body"), eraseView({
+    open: state.account.eraseOpen, bandOn: bandRunning(),
+    onOpen: () => { state.account.eraseOpen = true; renderErase(); $("erase-password").focus(); },
+    onCancel: () => { state.account.eraseOpen = false; renderErase(); $("erase-open").focus(); },
+    onSubmit: onEraseSubmit,
+  }));
+}
+
+/** Hands the downloaded file to the browser's own "save" without any page change. */
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function downloadMyData() {
+  if (state.account.exporting) return;
+  state.account.exporting = true;
+  state.account.exportMessage = null;
+  renderExport();
+  try {
+    const { blob, filename } = await api.exportData();
+    saveBlob(blob, filename);
+    state.account.exportMessage = alertBox("ok", "Your file is ready",
+      `${filename} (${formatBytes(blob.size)}) was handed to your browser. Look in your downloads. Keep it somewhere safe: it is not encrypted.`, { role: "status" });
+  } catch (e) {
+    state.account.exportMessage = errorBox(e);
+  }
+  state.account.exporting = false;
+  renderExport();
+  const again = $("export-btn");
+  if (again) again.focus();
+}
+
+async function onEraseSubmit(e) {
+  e.preventDefault();
+  const password = $("erase-password");
+  const word = $("erase-word");
+  const msg = $("erase-msg");
+  const button = $("erase-submit");
+  replace(msg);
+  setInvalid(password, !password.value);
+  setInvalid(word, word.value !== ERASE_WORD);
+  if (!password.value) {
+    replace(msg, alertBox("bad", "Please enter your password.", ""));
+    password.focus();
+    return;
+  }
+  if (word.value !== ERASE_WORD) {
+    replace(msg, alertBox("bad", `Please type the word ${ERASE_WORD} in capital letters.`, ""));
+    word.focus();
+    return;
+  }
+  setBusy(button, true, "Erasing...");
+  // nothing more is sent from the band while the account is being erased
+  const bandWasOn = bandRunning();
+  teardownBand();
+  if (bandWasOn) renderBand();
+  try {
+    const result = await api.eraseAccount({ password: password.value, confirmation: word.value });
+    api.forgetSession();
+    showErased(result);
+    return;
+  } catch (err) {
+    replace(msg, errorBox(err), bandWasOn ? alertBox("info", "Your band was disconnected.", "Connect it again in step 2 if you want to keep using it.") : null);
+  }
+  setBusy(button, false);
+  password.value = "";
+  password.focus();
+}
+
+/** After an erasure: back to the start page, with an honest account of what was removed and what was not. */
+function showErased(result) {
+  showSignedOut();
+  toggleAuth("login"); // the message below lives in the sign-in form: it must be the one on show, not the sign-up form
+  const removed = result && result.removed ? result.removed : {};
+  const kept = result && Array.isArray(result.stillKept) ? result.stillKept : [];
+  replace($("login-msg"), alertBox("ok", "Your account was erased.", erasureSummary(removed), {
+    role: "status", fields: kept.filter((t) => typeof t === "string").map((message) => ({ field: "", message })),
+  }));
+  $("main").focus();
 }
 
 // ------------------------------------------------------------------------------------------------ the sign-in forms

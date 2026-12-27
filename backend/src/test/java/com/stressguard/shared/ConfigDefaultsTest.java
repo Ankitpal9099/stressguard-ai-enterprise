@@ -33,6 +33,9 @@ class ConfigDefaultsTest {
         assertThat(p.security().maxFailedLogins()).isEqualTo(5);
         assertThat(p.security().lockDuration()).isEqualTo(Duration.ofMinutes(15));
         assertThat(p.security().authRequestsPerMinute()).isEqualTo(20);
+        assertThat(p.security().apiRequestsPerMinute()).isEqualTo(300);
+        assertThat(p.security().sensitiveRequestsPer10Minutes()).isEqualTo(6);
+        assertThat(p.security().trustedProxyHops()).as("by default no header is trusted").isZero();
         assertThat(p.security().issuer()).isEqualTo("stressguard");
         assertThat(p.cors().allowedOrigins()).as("no browser origin is allowed by default").isEmpty();
         assertThat(p.bootstrap().adminEmail()).as("no default admin account").isNullOrEmpty();

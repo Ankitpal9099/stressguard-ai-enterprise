@@ -298,3 +298,10 @@ dialog::backdrop { background: rgba(20, 38, 43, .5); }
   .btn, .card, input { border: 1px solid CanvasText; }
   .dbar-fill, .meter-bar > span, .progress > span { background: Highlight; }
 }
+
+/* your account and data */
+.account-part { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.account-part:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.account-part h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.account-part .alert { margin-top: .75rem; }
+.account-danger form { margin-top: .75rem; }

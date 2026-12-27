@@ -2,7 +2,41 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
-## Unreleased - audit for the "industry-level platform" master prompt (2026-12-27, last)
+## Unreleased - audit for the "StressGuard X" master prompt (2026-12-27, very last; documents only, no code changed)
+
+### Added
+
+- `documentation/audit/X_GAP_ANALYSIS.md`: the 14 modules of the prompt compared with what exists (EXISTS, PARTLY, MISSING, PLATFORM LIMIT), and a list of eight places where the prompt cannot be met as written.
+- `documentation/audit/X_PLATFORM_FACTS.md`: what a web page, an Android app and an iOS app can and cannot do; Health Connect, HealthKit, Fitbit, Samsung, Garmin rules as found by web search on 2026-12-27 (sources linked, gaps and conflicts stated); what the evidence says about camera pulse measurement; DPDP timeline; what was **not** checked.
+- `documentation/audit/X_ROADMAP.md`: phases X0 to X12 mapped to the prompt's 12 phases, each with what it builds, what is needed from the owner, the evidence that counts as done, and what may not be claimed; eight open decisions.
+- Facts read from this PC: Android SDK present, a Pixel 7a (Android 17, Health Connect, Bluetooth LE, front camera) connected; no Mac, no Gradle project.
+
+### Not done
+
+- No StressGuard X code, no app, no camera, no watch integration. These documents are **plans**.
+
+## Unreleased - Phase 1: data rights and safety net (2026-12-27, last; local only: not pushed, not deployed)
+
+### Added
+
+- **A person can download and erase their own data.** `GET /api/v1/me/export` (one JSON file, no password hash) and `POST /api/v1/me/erasure` (current password and the word `DELETE`). Migration `V8` adds the database function `erase_person` (the application role still has no `DELETE` right on people, devices or consent); it works only for the signed-in person, refuses the Super Admin and the last administrator of a company with other people, and anonymises the company when nobody is left. The answer and the page say what is **not** removed (the append-only security log, the hosting provider's backups). 47 endpoints now (were 45).
+- **Web screen:** "Your account and data" card with "Download my data" and "Delete my account" (password plus the typed word `DELETE`). The band step, the sign-up text and the banners no longer say that readings cannot be deleted.
+- **Per-person rate limits** for signed-in calls (300 a minute; 6 downloads or erasures per 10 minutes), a **trusted client address** behind a proxy (`STRESSGUARD_TRUSTED_PROXY_HOPS`, default 0 = header never read), and a switch for the API description (`STRESSGUARD_API_DOCS_ENABLED`).
+- **CI workflow** (`.github/workflows/ci.yml`: three test suites, a secret-pattern scan, an engine package audit; actions pinned by commit hash) and Dependabot. **Written, not yet run.**
+- 28 new backend tests (284 in total), 15 new web tests (183 in total); a 32-check browser run of download and erasure against a local stack. `TESTING.md` section 10.
+
+### Changed
+
+- `AuthService` has `requireCurrentPassword` (wrong answers count towards the same lock as change-password). `Content-Disposition` is readable by the web page (CORS). The consent log trigger allows `DELETE` only while a person is being erased.
+- Seven empty folders were removed.
+- `SECURITY.md` items 18, 51 and new 54 to 57; `DEPLOYMENT.md`, `API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`, audit documents updated.
+
+### Not done / limits
+
+- **The live copies still run the old code.** On them a person still cannot erase their data, the three made-up demo people are still in the live database, and the API description is still public. Each needs a deployment (and, for the demo people, a deletion) that the owner has not yet approved.
+- Export is JSON only (no CSV). No admin-side erasure. Consent rows are deleted with the person (a lawyer should say whether a proof of withdrawal must be kept). Rate-limit counters are per instance. No mutation check of the new code; CI never ran; Java and web packages have no vulnerability scan.
+
+## Unreleased - audit for the "industry-level platform" master prompt (2026-12-27, later)
 
 ### Added (documents only, no code changed)
 

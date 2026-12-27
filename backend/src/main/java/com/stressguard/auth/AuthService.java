@@ -137,17 +137,32 @@ public class AuthService {
 
     // ------------------------------------------------------------------------------------- password
 
-    public AuthResponse changePassword(ChangePasswordRequest request) {
+    /**
+     * For actions that must not be done with a stolen access token alone (change the password, erase the account):
+     * the signed-in person proves again that they know the password. A wrong answer counts towards the lock, so
+     * this is not a free password-guessing tool.
+     */
+    public void requireCurrentPassword(String currentPassword) {
+        verifyCurrentPassword(currentPassword);
+    }
+
+    private UserAuthView verifyCurrentPassword(String currentPassword) {
         AuthenticatedUser me = CurrentUser.require();
         UserAuthView user = accounts.find(me.userId(), me.orgId()).orElseThrow(() -> ApiException.unauthorized("Not signed in"));
         if (user.isLocked(Instant.now())) {
             throw ApiException.tooManyRequests("Too many failed attempts. Try again later.");
         }
-        if (!passwords.matches(request.currentPassword(), user.passwordHash())) {
+        if (!passwords.matches(currentPassword, user.passwordHash())) {
             // a stolen access token must not be a free password-guessing tool: failures count towards the lock
             TenantContext.runAs(TenantContext.forOrg(user.orgId()), () -> tx.loginFailed(user, "BAD_CURRENT_PASSWORD"));
             throw ApiException.badRequest("WRONG_PASSWORD", "The current password is not correct");
         }
+        return user;
+    }
+
+    public AuthResponse changePassword(ChangePasswordRequest request) {
+        AuthenticatedUser me = CurrentUser.require();
+        UserAuthView user = verifyCurrentPassword(request.currentPassword());
         passwords.requireStrong(request.newPassword(), me.email());
         if (request.newPassword().equals(request.currentPassword())) {
             throw ApiException.badRequest("WEAK_PASSWORD", "The new password must differ from the current one");

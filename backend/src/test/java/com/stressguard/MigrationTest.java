@@ -91,8 +91,8 @@ class MigrationTest {
         var result = flyway(url, null).migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).as("V1 to V7").isEqualTo(7);
-        assertThat(result.targetSchemaVersion).isEqualTo("7");
+        assertThat(result.migrationsExecuted).as("V1 to V8").isEqualTo(8);
+        assertThat(result.targetSchemaVersion).isEqualTo("8");
         assertThat(flyway(url, null).info().pending()).isEmpty();
         flyway(url, null).validate();   // what is applied matches the files: nothing was edited afterwards
     }
@@ -194,9 +194,9 @@ class MigrationTest {
         var upgrade = flyway(url, null).migrate();
 
         assertThat(upgrade.success).isTrue();
-        assertThat(upgrade.migrationsExecuted).as("V4, V5, V6 and V7").isEqualTo(4);
+        assertThat(upgrade.migrationsExecuted).as("V4, V5, V6, V7 and V8").isEqualTo(5);
         assertThat(upgrade.initialSchemaVersion).isEqualTo("3");
-        assertThat(upgrade.targetSchemaVersion).isEqualTo("7");
+        assertThat(upgrade.targetSchemaVersion).isEqualTo("8");
 
         // nothing that existed was lost or changed
         assertThat(query(url, "SELECT display_name || '/' || role_code || '/' || status FROM users WHERE id = ?", user)).containsExactly("Old User/EMPLOYEE/INVITED");
@@ -204,7 +204,7 @@ class MigrationTest {
         assertThat(count(url, "SELECT count(*) FROM audit_logs WHERE action = 'OLD_EVENT'")).isEqualTo(1);
         assertThat(count(url, "SELECT count(*) FROM refresh_tokens WHERE user_id = ?", user)).isEqualTo(1);
         assertThat(query(url, "SELECT role_code || ':' || permission_code FROM role_permissions ORDER BY 1")).containsAll(rolePermissionsBefore);
-        assertThat(count(url, "SELECT count(*) FROM role_permissions")).as("only the new permissions were added: 4 (V6) and 3 (V7), each for five roles").isEqualTo(permissionsBefore + 5 * 4 + 5 * 3);
+        assertThat(count(url, "SELECT count(*) FROM role_permissions")).as("only the new permissions were added: 4 (V6), 3 (V7) and 2 (V8), each for five roles").isEqualTo(permissionsBefore + 5 * 4 + 5 * 3 + 5 * 2);
 
         // the new tables exist, are empty, and an old person can use them at once
         for (String table : V4_TABLES) {
@@ -232,7 +232,7 @@ class MigrationTest {
         assertThat(again.migrationsExecuted).isZero();
         assertThat(again.success).isTrue();
         assertThat(flyway(url, null).info().applied()).extracting(MigrationInfo::getVersion).extracting(Object::toString)
-                .containsExactly("1", "2", "3", "4", "5", "6", "7");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
     }
 
     @Test

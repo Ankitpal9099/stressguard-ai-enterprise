@@ -33,7 +33,7 @@
   </header>
 
   <div class="notice" role="note">
-    <p><strong>Not a medical device.</strong> This shows how far some body signals are from <em>your own</em> usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. This is a <strong>test copy</strong>: it has no reviewed privacy notice, and what you store here cannot be deleted yet.</p>
+    <p><strong>Not a medical device.</strong> This shows how far some body signals are from <em>your own</em> usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. This is a <strong>test copy</strong>: it has no reviewed privacy notice. Once you are signed in you can download everything stored about you, or erase your account and your data.</p>
   </div>
 
   <main id="main" tabindex="-1">
@@ -52,7 +52,7 @@
           <h2>What you should know first</h2>
           <ul>
             <li>The calculation is a <strong>fixed formula, not a trained model</strong>. Nobody has measured how accurate it is for real people.</li>
-            <li>You can try the whole path with <strong>made-up demo data</strong> made in this page, or connect <strong>your own Bluetooth heart-rate band</strong> (Chrome on Android or a computer) and store your real heart rate. Real readings cannot be deleted from this test copy yet.</li>
+            <li>You can try the whole path with <strong>made-up demo data</strong> made in this page, or connect <strong>your own Bluetooth heart-rate band</strong> (Chrome on Android or a computer) and store your real heart rate. You can erase your account and all your readings yourself at any time. A security log of what was done in your account stays (it holds no e-mail, name or reading).</li>
             <li>Your data is private to you. An administrator, a manager or the operators cannot read it through the application.</li>
           </ul>
         </div>
@@ -96,7 +96,7 @@
           </div>
           <div class="field field-check">
             <input id="reg-ack" name="ack" type="checkbox" required>
-            <label for="reg-ack">I understand this is a test copy: it has no reviewed privacy notice, and what I store here cannot be deleted yet.</label>
+            <label for="reg-ack">I understand this is a test copy without a reviewed privacy notice. I can download or erase my data at any time; a security log of my actions (no readings, no name, no e-mail) stays.</label>
           </div>
           <div class="form-msg" id="register-msg" role="alert"></div>
           <button type="submit" class="btn btn-primary btn-block" id="register-btn">Create account</button>
@@ -134,6 +134,11 @@
           <h2 id="history-h">Your saved results</h2>
           <div id="history-body"></div>
         </section>
+        <section class="card" aria-labelledby="account-h" id="account-card">
+          <h2 id="account-h">Your account and data</h2>
+          <div id="export-body"></div>
+          <div id="erase-body"></div>
+        </section>
       </div>
     </div>
   </main>
@@ -143,7 +148,7 @@
       <h2 class="foot-h">What this screen does not do</h2>
       <ul>
         <li>It reads one kind of wearable only: a Bluetooth heart-rate band (heart rate and beat gaps). Breathing, skin temperature and skin conductance cannot be read, and no watch or other device is connected.</li>
-        <li>It cannot delete your stored summaries (demo or real) or your account. It can delete your saved results.</li>
+        <li>It can download everything stored about you and erase your account. It cannot erase the security log (it holds no e-mail, name or reading) or copies in the hosting provider's own backups.</li>
         <li>It cannot send e-mail, reset a password or sign you in with a second factor.</li>
         <li>The calculation is a fixed formula. Its accuracy on people has not been measured and it has not been clinically validated.</li>
       </ul>

@@ -38,6 +38,10 @@ spring:
 stressguard:
   security:
     jwt-secret: ${STRESSGUARD_JWT_SECRET}
+    api-requests-per-minute: ${STRESSGUARD_API_REQUESTS_PER_MINUTE:300}
+    sensitive-requests-per10-minutes: ${STRESSGUARD_SENSITIVE_REQUESTS_PER_10_MINUTES:6}
+    # 0 = trust no X-Forwarded-For header. Set to the real number of proxies in front of the application, see DEPLOYMENT.md.
+    trusted-proxy-hops: ${STRESSGUARD_TRUSTED_PROXY_HOPS:0}
   cors:
     allowed-origins: ${STRESSGUARD_CORS_ORIGINS:}
   invitations:
@@ -88,10 +92,14 @@ management:
         enabled: true
 
 springdoc:
+  # The API description is public by default (it helps developers). Set STRESSGUARD_API_DOCS_ENABLED=false where real
+  # people sign up: then neither /v3/api-docs nor the Swagger page exist.
   api-docs:
     path: /v3/api-docs
+    enabled: ${STRESSGUARD_API_DOCS_ENABLED:true}
   swagger-ui:
     path: /swagger-ui.html
+    enabled: ${STRESSGUARD_API_DOCS_ENABLED:true}
 
 logging:
   pattern:

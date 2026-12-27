@@ -17,7 +17,7 @@ State: **DONE** (built and tested), **PARTLY** (some of it exists), **MISSING** 
 | Individual dashboard | PARTLY | Result gauge, signals, trend | See section 5 | |
 | Individual health-data history | PARTLY | `GET /biometrics`, `/biometrics/daily` exist | No screen shows history | |
 | User profile management | **MISSING for the person themselves** | An admin permission `USER_UPDATE` can change name, branch and department (`PUT /users/{id}`). An `INDIVIDUAL` has only `ORG_READ` and the four own-data permissions | A "my profile" endpoint and screen: change own name, change e-mail (needs verification, SA-02), see own sessions | |
-| **Account deletion** | **MISSING** | Database role has **no** DELETE on users, devices, consents | A controlled, audited erasure (migration, grants, endpoint, screen, tests) | **Design decision, see roadmap Phase 1** |
+| **Account deletion** | **BUILT LOCALLY (Phase 1, 2026-12-27), not deployed** | Migration V8 `erase_person`, `POST /api/v1/me/erasure`, screen, 15 + 1 tests, browser run 32 of 32 | Push, deploy, delete the 3 live demo people with it | The security log and provider backups are not erased; consent rows are deleted too (lawyer question) |
 | **Personal data export** | **MISSING** | | Endpoint and file format (JSON, CSV) with tests | |
 | Consent management | DONE (API + screen) | Two consents, versioned, log | A real privacy notice text; more purposes if needed | Lawyer for the text |
 

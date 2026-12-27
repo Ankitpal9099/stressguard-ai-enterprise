@@ -87,7 +87,21 @@ public record StressGuardProperties(
             @DefaultValue("5") @Min(3) int maxFailedLogins,
             @DefaultValue("PT15M") Duration lockDuration,
             /** Per client address and per minute, for the sign-in endpoints. */
-            @DefaultValue("20") @Min(1) int authRequestsPerMinute) {}
+            @DefaultValue("20") @Min(1) int authRequestsPerMinute,
+            /**
+             * Per signed-in person and per minute, for every other endpoint. The key is the person, not the address,
+             * so it also works behind a proxy where every client has the same address.
+             */
+            @DefaultValue("300") @Min(10) int apiRequestsPerMinute,
+            /** Per signed-in person and per 10 minutes, for downloading all own data and for erasing the account. */
+            @DefaultValue("6") @Min(1) int sensitiveRequestsPer10Minutes,
+            /**
+             * How many proxies sit in front of the application and each add the address they received the
+             * connection from to X-Forwarded-For. 0 (the default) means: trust no header, the address is the one
+             * the server sees. A wrong value lets a caller choose their own address, so set it only after checking
+             * with the host how many proxies there are.
+             */
+            @DefaultValue("0") @Min(0) @Max(5) int trustedProxyHops) {}
 
     public record Cors(@DefaultValue List<String> allowedOrigins) {}
 

@@ -20,6 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(properties = {
         "stressguard.security.jwt-secret=" + IntegrationTest.JWT_SECRET,
         "stressguard.security.auth-requests-per-minute=100000",
+        "stressguard.security.api-requests-per-minute=100000",
+        "stressguard.security.sensitive-requests-per10-minutes=100000",
         "stressguard.invitations.expose-token=true",
         "stressguard.bootstrap.admin-email=" + IntegrationTest.PLATFORM_ADMIN_EMAIL,
         "stressguard.bootstrap.admin-password=" + IntegrationTest.PLATFORM_ADMIN_PASSWORD,

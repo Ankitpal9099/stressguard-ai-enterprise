@@ -96,6 +96,11 @@ class RbacTest extends TwoCompanyTest {
         m.put("POST /api/v1/analyses", new Rule(SELF_SERVICE, t -> api.post(b + "/analyses", api.map("basis", "MEASURED"), t)));
         m.put("GET /api/v1/predictions", new Rule(SELF_SERVICE, t -> api.get(b + "/predictions", t)));
         m.put("DELETE /api/v1/predictions", new Rule(SELF_SERVICE, t -> api.delete(b + "/predictions", t)));
+        // the data rights: the export is harmless to call; the erasure is called with a WRONG password on purpose, so that an
+        // allowed role gets 400 (and nothing is erased) while a refused role gets 403
+        m.put("GET /api/v1/me/export", new Rule(SELF_SERVICE, t -> api.get(b + "/me/export", t)));
+        m.put("POST /api/v1/me/erasure", new Rule(SELF_SERVICE, t -> api.post(b + "/me/erasure",
+                api.map("password", "Definitely-Not-The-Password-1", "confirmation", "DELETE"), t)));
         return m;
     }
 

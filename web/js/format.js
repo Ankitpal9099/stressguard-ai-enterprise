@@ -70,6 +70,15 @@ export function formatDateTime(iso, locale, timeZone) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(d);
 }
 
+/** A file size in words: "850 bytes", "12.4 KB", "3.1 MB". */
+export function formatBytes(n) {
+  const v = typeof n === "number" ? n : NaN;
+  if (!Number.isFinite(v) || v < 0) return "unknown size";
+  if (v < 1000) return `${Math.round(v)} bytes`;
+  if (v < 1000 * 1000) return `${(v / 1000).toFixed(1)} KB`;
+  return `${(v / 1000 / 1000).toFixed(1)} MB`;
+}
+
 export function formatDay(day, locale, timeZone) {
   const d = new Date(day + "T12:00:00Z");
   if (Number.isNaN(d.getTime())) return String(day);

@@ -36,7 +36,7 @@ mvn verify
 ```
 
 - The first run downloads the Maven libraries and the Docker image `postgres:16-alpine` (about 435 MB on disk) and a small helper image (`testcontainers/ryuk`, about 1 MB). Later runs reuse them.
-- Expect 256 tests. On the development PC, with the libraries and image already downloaded, the full run took about one and a quarter minutes (1 min 14 s in the last measured run; your time will differ). Every number in `TESTING.md` is from real runs.
+- Expect 284 tests. On the development PC, with the libraries and image already downloaded, the full run took about one and a quarter minutes (1 min 14 s in the last measured run; your time will differ). Every number in `TESTING.md` is from real runs.
 - If Docker is not running, the database tests fail with a clear Testcontainers message. The tests that need no database (43) still run.
 
 Windows tip: very long folder paths can break the Maven or Python tools. Keep the project in a short path such as `C:\dev\stressguard`.

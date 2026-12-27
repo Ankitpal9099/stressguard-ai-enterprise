@@ -1,4 +1,4 @@
-# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7; its connection to the backend is in section 8; the web screen is in section 9)
+# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7; its connection to the backend is in section 8; the web screen is in section 9; Phase 1 data rights and safety net, with the **latest totals (backend 284, web 183, engine 70)**, is in section 10)
 
 Everything on this page comes from real runs on the development PC (Windows 11, JDK 21, Docker Desktop, PostgreSQL 16 in a container). Nothing is estimated. At the end there is a list of what was **not** tested.
 
@@ -634,3 +634,46 @@ Request: "I want to see real data". The page can now read a person's own standar
 - **Heart-rate variability quality against a reference.** RMSSD from one-minute windows is a short-term estimate; it was not compared with a medical recorder. Its clean-up rules are my choices (`web/README.md`).
 - **Movement.** A band sends no steps, so movement cannot be seen by the engine (`SECURITY.md` item 53). Not tested with a person who moves.
 - Other browsers: Web Bluetooth does not exist in Safari or Firefox (the page says so; tested by removing it from the test browser).
+
+
+## 10. Phase 1: data rights and safety net (run 2026-12-27, after the commit `c0c7553`; nothing of this is pushed or deployed)
+
+**Final runs after the last change to any file:**
+
+```
+backend   mvn -o -B verify      Tests run: 284, Failures: 0, Errors: 0, Skipped: 0   BUILD SUCCESS   (real PostgreSQL 16 in Docker)
+web       node --test test/     183 passed, 0 failed
+engine    python -m pytest      70 passed
+```
+
+Before Phase 1: backend 256, web 168. **28 new backend tests:** `AccountDataTest` 15, `StrictOwnerErasureTest` 1, `ClientAddressFilterTest` 6, `ProtectionSettingsTest` 5, `ArchitectureTest` +1 (the `account` module may know only shared, audit and auth). Existing tests changed: `RbacTest` (+2 endpoint rows), `TenantIsolationTest` (+2 own-data endpoints), `ApiContractTest` (47 endpoints), `MigrationTest` (eight migrations, `V8`), `ConfigDefaultsTest` (+3 defaults), `IntegrationTest` (limits raised so the old tests are not slowed down). **15 new web tests** in `web/test/account.test.mjs`.
+
+**What the backend tests prove (each one runs against the real database):**
+
+- Erasure removes everything of **one** person (readings, daily summaries, results, devices, consents, sessions, the person) and nothing of the other person in the same company; the e-mail address is free again; a second call answers 401.
+- A wrong password erases nothing, answers 400 and counts towards the 5-failure lock (then 429). The word `DELETE` is required.
+- The Super Admin and the only administrator of a company with other people are refused with 409 (`PLATFORM_OPERATOR`, `LAST_ADMIN`); after the other person leaves, the administrator can go.
+- The application role still cannot `DELETE` from `users` directly; the function refuses another caller (SQLSTATE `42501`); the consent log still cannot be changed or deleted outside an erasure.
+- `StrictOwnerErasureTest`: the same erasure works on a **fresh database whose owner is an ordinary role bound by row-level security** (like a managed host such as Neon). This test exists because the main test database has a superuser owner, which ignores row-level security and could hide a broken policy.
+- The audit entry of an erasure holds counts only. The export holds the person's own rows, no password hash, and is itself audited.
+- Per-person limits (300 a minute; 6 downloads or erasures per 10 minutes), the client address behind a proxy (only with `trusted-proxy-hops`), the API description switched off (401 without a token, 404 with one, health stays 200), and the file-name header readable by the web page (CORS).
+
+**Browser run, 32 of 32 checks** (headless Edge at desktop width, against the real jar, the real Python engine and a throw-away PostgreSQL 16 on this PC; made-up person, `SIMULATED` data only; script `account_e2e.mjs` in the working folder, not in the repository): sign-up, consents, 1,065 demo summaries, one saved result, "Download my data" (the browser really saved a file named `stressguard-my-data-2026-12-27.json`, 1,065 readings, no password hash, every reading `SIMULATED`), "Delete my account" (lower-case word refused on the page; wrong password refused and the typed password wiped; right password erases), then the database was queried: **zero rows of the person left** in users, readings, results, devices, consents and sessions; the audit log kept its rows and holds no e-mail address; the old password and the old token no longer work; the company was renamed `Erased account`; the browser reported no script error, no policy violation, no failed file.
+
+**What this run found (all fixed before the final run):**
+
+- The download worked, but the browser saved it as `stressguard-my-data.json`: the file name header was not readable across origins. `Content-Disposition` is now in the CORS exposed headers (one new test). Neither the backend tests nor the web unit tests could see this; only the browser run did.
+- After an erasure the success message was written into the sign-in form while the sign-up form was on show, so the person could not see it. The page now switches to the sign-in form first (one new unit test, and the browser run checks that the message is visible).
+- Earlier in the build: the first two `AccountDataTest` failures were test set-up (daily summaries exist only after the retention job); `MigrationTest` and `TenantIsolationTest` correctly failed until they knew about the new migration and endpoints.
+
+**NOT tested or NOT done (do not assume it works):**
+
+- **CI has never run.** `.github/workflows/ci.yml` and the secret scan script were run only by hand on this PC (the scan prints no secret). The first real proof is a green run on GitHub.
+- **No break-it-on-purpose (mutation) check was done for Phase 1**, unlike sections 7c, 8c and 9h. The tests were not shown to turn red when the protections are removed, apart from the ones that failed on their own while the code was built.
+- **Deployment.** The live backend, engine and page still run the old code. `V8` has not run on the live Neon database; the new function was tested on PostgreSQL 16 in Docker and on a database owned by an ordinary role, not on Neon itself.
+- **Behind Vercel.** The number of proxies for `STRESSGUARD_TRUSTED_PROXY_HOPS` on Vercel was not verified, so the setting is off by default.
+- **Load.** The limits were tested with tiny numbers (2 and 10 calls), not under load. A big export (hundreds of thousands of rows) was not run; the file is streamed in chunks but its memory use and time were not measured.
+- **Two instances at once:** counters are per instance.
+- **Browsers:** only headless Edge. No phone, no Firefox or Safari download behaviour.
+- **No lawyer has looked at** what stays in the security log, or at deleting the consent rows with the person.
+- **The `pip-audit` step** in CI was never run locally (it needs a download that was not approved); Java and web packages have no vulnerability scan.

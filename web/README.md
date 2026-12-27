@@ -10,13 +10,14 @@ A small website for the StressGuard backend: **sign in or create an account, giv
 |---|---|---|
 | Account | create an account (individual only) or sign in | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
 | 1. Consent | two separate switches, both off by default: *keep my summaries* and *analyse my summaries and keep the result* | `GET /consents`, `PUT /consents/{purpose}` |
-| 2a. Your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says that stored readings cannot be deleted yet | `POST /devices`, `POST /biometrics` (a minute at a time) |
+| 2a. Your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says what is stored and that it can be erased | `POST /devices`, `POST /biometrics` (a minute at a time) |
 | 2b. Demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
 | 3. Analyse | asks for an analysis of the last 15 minutes | `POST /analyses` |
 | Result | dial 0 to 100, what each signal did to the number, unusual readings, a trend with a plain one-day guess, general ideas, the disclaimer | (same answer) |
 | Saved results | list, open one, delete all (with a confirmation box) | `GET /predictions`, `DELETE /predictions` |
+| Your account and data | **Download my data**: one JSON file with everything stored about the person. **Delete my account**: password and the word `DELETE`, then every reading, summary, result, device, consent and session and the account itself are erased (an account that was the only one of its organisation also loses the organisation's name). The band is disconnected first and the form is removed from the page on sign-out | `GET /me/export`, `POST /me/erasure` |
 
-What it does **not** do: read anything except a standard Bluetooth heart-rate band (no breathing, skin temperature, skin conductance, steps; no watch), delete stored summaries or accounts, send e-mail, reset a password, ask for a second factor. The screen says so at the bottom of the page.
+What it does **not** do: read anything except a standard Bluetooth heart-rate band (no breathing, skin temperature, skin conductance, steps; no watch), erase the security log or the hosting provider's backups, send e-mail, reset a password, ask for a second factor. The screen says so at the bottom of the page.
 
 ## Honest rules the code follows
 
@@ -34,7 +35,7 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 * Refresh tokens are single-use. The screen renews once at a time (parallel calls share one renewal) and ends the session if the renewal fails.
 * Signing out clears the tokens and every field of both forms.
 * If the server cannot be reached while the page restores a session, the stored session is kept and the page says why. Only a real answer from the server ends the session. The status light at the top follows every call, so it never says "Server ready" while the server is gone.
-* Open sign-up and unverified e-mail addresses are properties of the backend, not of this page. **Readings stored here cannot be deleted yet** (no erasure in the backend), so the band step asks for a tick first and suggests a made-up e-mail address, so the readings are not tied to who you are.
+* Open sign-up and unverified e-mail addresses are properties of the backend, not of this page. The band step still asks for a tick first and suggests a made-up e-mail address, so real readings are not tied to who you are. Erasing is possible (see "Your account and data"), but **the security log is append-only and stays** (times, IP address, browser text, texts the person typed such as a device name; no e-mail, name, reading or result), and nothing here can reach the hosting provider's own backups.
 * Bluetooth: the header `Permissions-Policy: bluetooth=(self)` lets this page (and nobody else) use it. The page asks only for the standard heart-rate service, only listens (a test forbids every write call), asks the person to choose the band every time, and never stores or sends the band's own name or address.
 * There is **no legally reviewed privacy notice**. The consent texts are short and honest, but they are not a legal document.
 
@@ -84,7 +85,7 @@ cd web
 node --test test/
 ```
 
-168 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+183 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

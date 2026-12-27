@@ -64,7 +64,7 @@ CREATE ROLE stressguard_app   LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREA
 CREATE DATABASE stressguard OWNER stressguard_owner;
 ```
 
-- [ ] Start the application once: Flyway applies `V1`-`V7` as the owner. Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
+- [ ] Start the application once: Flyway applies `V1`-`V8` as the owner (V8 adds the erase-and-export rights; it needs no superuser, and `StrictOwnerErasureTest` proves it on a database whose owner is an ordinary role). Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
 - [ ] Take a **backup before every upgrade**: from now on the database holds personal data, and an upgrade is a migration that cannot be undone by the application.
 - [ ] Verify as the application role that without a tenant context `select count(*) from users` returns `0` and that `delete from users` is refused (the smoke test in `TESTING.md` shows how).
 - [ ] Backups and a restore test. None are provided.
@@ -75,6 +75,10 @@ CREATE DATABASE stressguard OWNER stressguard_owner;
 - [ ] `STRESSGUARD_DB_URL`, `..._OWNER_USER/_PASSWORD`, `..._APP_USER/_PASSWORD`.
 - [ ] `STRESSGUARD_EXPOSE_ACTIVATION_TOKEN=false` (the default).
 - [ ] `STRESSGUARD_CORS_ORIGINS`: only the exact web origins that need the API.
+- [ ] `STRESSGUARD_API_DOCS_ENABLED=false` wherever real people sign up (default `true`): removes `/v3/api-docs` and the Swagger page (they answer 401 without a token, 404 with one).
+- [ ] `STRESSGUARD_TRUSTED_PROXY_HOPS` (default `0`): how many proxies sit in front of the application and each add the address they received the connection from to `X-Forwarded-For`. With `0` the header is never read and every caller behind a proxy looks like the proxy. Set it only to a number **you have verified with your host**; a wrong number lets a caller choose their own address (limit 55 in `SECURITY.md`). The right value for Vercel was not verified.
+- [ ] `STRESSGUARD_API_REQUESTS_PER_MINUTE` (default 300) and `STRESSGUARD_SENSITIVE_REQUESTS_PER_10_MINUTES` (default 6): per signed-in person, in memory of one instance. The second one covers the data download and the account erasure.
+- [ ] The download header `Content-Disposition` is listed as readable for browser pages (CORS), so the web page can use the server's file name.
 - [ ] `STRESSGUARD_PRIVACY_POLICY_VERSION`: the version of the privacy notice that people consent to. There is no notice text in this repository: write it with a lawyer first.
 - [ ] `STRESSGUARD_RETENTION_RAW_DAYS` (default 90) and `STRESSGUARD_RETENTION_DAILY_SUMMARY_DAYS` (default 730): **decide them with your privacy officer**; they are defaults, not legal advice. Leave `STRESSGUARD_RETENTION_ENABLED` on. The job runs at 03:30 server time (`STRESSGUARD_RETENTION_CRON`).
 - [ ] First Super Admin: set `STRESSGUARD_BOOTSTRAP_ADMIN_EMAIL` and `..._PASSWORD`, start once, **then remove the password** from the environment.
@@ -233,7 +237,7 @@ What it is and is not:
 - **Cost:** Vercel Hobby, $0, no card. What happens when a free limit is used up was **not checked**.
 - **Public by design.** Open sign-up on the backend (limit 44 in `SECURITY.md`). A stranger could create accounts and fill the free database.
 - **Cold start:** after a pause the backend needs 15 to 21 s (sections 6 and 9 of this file and `TESTING.md`); the page shows a "waking up" hint and waits up to 30 s per call. The static files themselves load at once.
-- **Real readings are possible, and cannot be deleted.** From 2026-12-27 (later) the page can read a person's own Bluetooth heart-rate band and store the readings as `MEASURED` (limits 51 to 53 in `SECURITY.md`). The deploy changed `Permissions-Policy` to `bluetooth=(self)`. The sign-up text no longer forbids real data; the band step asks for a tick first. There is no erasure, no reviewed privacy notice and no backup (limits 18, 20, 26), so treat the live copy as a place for your own readings only.
+- **Real readings are possible.** (Status at the time of writing: the live backend and page still run the code from before the erase-and-export work, so on the live copy a person **cannot yet** erase their data; the code that allows it is written and tested but **not deployed**, which needs the owner's yes.) From 2026-12-27 (later) the page can read a person's own Bluetooth heart-rate band and store the readings as `MEASURED` (limits 51 to 53 in `SECURITY.md`). The deploy changed `Permissions-Policy` to `bluetooth=(self)`. The sign-up text no longer forbids real data; the band step asks for a tick first. There is (in the new code) erasure, but still no reviewed privacy notice and no backup (limits 20, 26), so treat the live copy as a place for your own readings only.
 - No monitoring, no alerting, no analytics, no load test.
 
 **Data on the live test copy from the check:** one more made-up demo person (e-mail address ending in `@example.test`) with 1,065 `SIMULATED` summaries on a SIMULATOR device. The person's one saved result was deleted through the screen. The account and the summaries stay, because the API cannot delete them (limit 44). The database now holds three made-up demo persons in total (section 8 mentions the first two). No real person's data was used.
