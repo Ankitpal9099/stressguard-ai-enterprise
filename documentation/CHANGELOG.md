@@ -15,14 +15,14 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 - No StressGuard X code, no app, no camera, no watch integration. These documents are **plans**.
 
-## Unreleased - Phase 1: data rights and safety net (2026-12-27, last; local only: not pushed, not deployed)
+## Unreleased - Phase 1: data rights and safety net (2026-12-27; pushed as `4456349` and deployed to the live backend and web page; see `TESTING.md` 10b)
 
 ### Added
 
 - **A person can download and erase their own data.** `GET /api/v1/me/export` (one JSON file, no password hash) and `POST /api/v1/me/erasure` (current password and the word `DELETE`). Migration `V8` adds the database function `erase_person` (the application role still has no `DELETE` right on people, devices or consent); it works only for the signed-in person, refuses the Super Admin and the last administrator of a company with other people, and anonymises the company when nobody is left. The answer and the page say what is **not** removed (the append-only security log, the hosting provider's backups). 47 endpoints now (were 45).
 - **Web screen:** "Your account and data" card with "Download my data" and "Delete my account" (password plus the typed word `DELETE`). The band step, the sign-up text and the banners no longer say that readings cannot be deleted.
 - **Per-person rate limits** for signed-in calls (300 a minute; 6 downloads or erasures per 10 minutes), a **trusted client address** behind a proxy (`STRESSGUARD_TRUSTED_PROXY_HOPS`, default 0 = header never read), and a switch for the API description (`STRESSGUARD_API_DOCS_ENABLED`).
-- **CI workflow** (`.github/workflows/ci.yml`: three test suites, a secret-pattern scan, an engine package audit; actions pinned by commit hash) and Dependabot. **Written, not yet run.**
+- **CI workflow** (`.github/workflows/ci.yml`: three test suites, a secret-pattern scan, an engine package audit; actions pinned by commit hash) and Dependabot. **First run on GitHub: secret scan, AI engine (with a clean package audit) and backend (284 tests) passed; the web job failed because of its test command (fixed locally, not yet re-run).**
 - 28 new backend tests (284 in total), 15 new web tests (183 in total); a 32-check browser run of download and erasure against a local stack. `TESTING.md` section 10.
 
 ### Changed
@@ -33,8 +33,8 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 ### Not done / limits
 
-- **The live copies still run the old code.** On them a person still cannot erase their data, the three made-up demo people are still in the live database, and the API description is still public. Each needs a deployment (and, for the demo people, a deletion) that the owner has not yet approved.
-- Export is JSON only (no CSV). No admin-side erasure. Consent rows are deleted with the person (a lawyer should say whether a proof of withdrawal must be kept). Rate-limit counters are per instance. No mutation check of the new code; CI never ran; Java and web packages have no vulnerability scan.
+- **Deployed on 2026-12-27** (backend and web page; the engine was unchanged). Checked live: 47 endpoints, the new ones answer 401, CORS, web files identical to the local ones, the page installs. **Then run live once with one made-up person (SIMULATED data, `@example.test`): sign up, 1065 demo summaries, one analysis, download (1065 readings, all SIMULATED), wrong password refused, erase (1065 readings, 1 result, 1 device, 2 consents, 1 session removed), old login 401: 26 of 26 checks (`TESTING.md` 10c).** Still as before: the API description is public, the three made-up demo people are in the live database (deleting them needs the owner's yes, and their e-mail addresses and passwords).
+- Export is JSON only (no CSV). No admin-side erasure. Consent rows are deleted with the person (a lawyer should say whether a proof of withdrawal must be kept). Rate-limit counters are per instance. No mutation check of the new code; CI ran once (3 of 4 jobs green, the web job failed on its test command, fix not yet re-run); Java and web packages have no vulnerability scan.
 
 ## Unreleased - audit for the "industry-level platform" master prompt (2026-12-27, later)
 

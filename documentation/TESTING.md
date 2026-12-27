@@ -476,7 +476,7 @@ Real runs on the development PC. The unit tests need only Node (v26 here; no pac
 
 ```
 cd web
-node --test test/
+node --test "test/*.test.mjs"
 tests 101, pass 101, fail 0
 ```
 
@@ -642,7 +642,7 @@ Request: "I want to see real data". The page can now read a person's own standar
 
 ```
 backend   mvn -o -B verify      Tests run: 284, Failures: 0, Errors: 0, Skipped: 0   BUILD SUCCESS   (real PostgreSQL 16 in Docker)
-web       node --test test/     183 passed, 0 failed
+web       node --test "test/*.test.mjs"   183 passed, 0 failed
 engine    python -m pytest      70 passed
 ```
 
@@ -668,12 +668,67 @@ Before Phase 1: backend 256, web 168. **28 new backend tests:** `AccountDataTest
 
 **NOT tested or NOT done (do not assume it works):**
 
-- **CI has never run.** `.github/workflows/ci.yml` and the secret scan script were run only by hand on this PC (the scan prints no secret). The first real proof is a green run on GitHub.
+- **CI ran once, and is only partly proven** (see 10b): three of four jobs were green; the web job failed on its test command; the fix is local and has **not** been re-run on GitHub.
 - **No break-it-on-purpose (mutation) check was done for Phase 1**, unlike sections 7c, 8c and 9h. The tests were not shown to turn red when the protections are removed, apart from the ones that failed on their own while the code was built.
-- **Deployment.** The live backend, engine and page still run the old code. `V8` has not run on the live Neon database; the new function was tested on PostgreSQL 16 in Docker and on a database owned by an ordinary role, not on Neon itself.
+- **Deployment (done 2026-12-27, see 10b).** The live backend and page now run the Phase 1 code (the engine was not changed, so it was not redeployed). `V8` ran on the live Neon database as part of the start-up (the application only starts when all migrations apply, and the live API now lists the new endpoints), and an erasure and a download were then run on the live copy with a made-up person (10c).
 - **Behind Vercel.** The number of proxies for `STRESSGUARD_TRUSTED_PROXY_HOPS` on Vercel was not verified, so the setting is off by default.
 - **Load.** The limits were tested with tiny numbers (2 and 10 calls), not under load. A big export (hundreds of thousands of rows) was not run; the file is streamed in chunks but its memory use and time were not measured.
 - **Two instances at once:** counters are per instance.
 - **Browsers:** only headless Edge. No phone, no Firefox or Safari download behaviour.
 - **No lawyer has looked at** what stays in the security log, or at deleting the consent rows with the person.
-- **The `pip-audit` step** in CI was never run locally (it needs a download that was not approved); Java and web packages have no vulnerability scan.
+- **The `pip-audit` step** was never run on this PC (it needs a download that was not approved); it ran in CI (10b). Java and web packages have no vulnerability scan.
+
+### 10b. The push, the first CI run and the live deployment (2026-12-27)
+
+**Push.** Commit `4456349` (47 files) went to the public repository after the GitHub login was given the `workflow` permission by the owner (the first push was refused without it).
+
+**First CI run (GitHub Actions, run 52080150275, on GitHub's own Ubuntu machines):**
+
+| Job | Result |
+|---|---|
+| Secret scan | passed |
+| AI engine (Python 3.12) | passed; the package audit (`pip-audit`) printed "No known vulnerabilities found" (first time it ran) |
+| Backend (Java 21, real PostgreSQL in Docker) | **passed: 284 tests, 0 failures, 0 errors, 0 skipped, 1 min 29 s** |
+| Web screen (Node 24) | **FAILED before running a single test**: `node --test test/` made Node 24 look for a module named `test`; it does not accept a folder name there (Node on this PC, version 26, does). This is a mistake in the command, not a failing test |
+
+Fix (local, **not yet pushed or re-run on GitHub**): `node --test "test/*.test.mjs"` in `ci.yml`, `web/package.json`, the READMEs. Run on this PC the new command passes 183 of 183. It is not proven on Node 24 until CI runs it.
+
+**Live deployment (by hand with the Vercel CLI):** backend deployment `stressguard-4q3j15epm`, web deployment `stressguard-fxc0jtqib`. The engine was not changed and was not redeployed.
+
+Checked on the live copies afterwards (no account was created):
+
+- Backend health UP. The first call after a pause answered **503 once** (start-up of the sleeping function, about 13 s), the next calls 200 in under a second. Seen twice today; the web page's "waking up" hint covers it but this was not tested on the page.
+- The API description lists **47 operations** (was 45), including `/api/v1/me/export` and `/api/v1/me/erasure`; both answer 401 without a token; a wrong login answers 401 without a stack trace.
+- CORS: the preflight for the download endpoint is allowed for the web page's address and answers 403 for another address.
+- Web: all files answer 200; seven files compared by checksum are **identical to the local files**; the new texts are there and the old "cannot be deleted" text is gone; one `Content-Security-Policy` header, the same headers as before; in headless Edge the page is installable with no installability errors, the service worker controls it and stores the files, and the status light says "Server ready" (the live page really reached the live backend).
+
+**Not checked at this point:** a real download and a real erasure (done afterwards, see 10c); the cold-start 503 on the page itself (still not tested on the page).
+
+**Left as it was:** the public API description (Swagger) is still public (the setting was not changed); the three made-up demo people are still in the live database.
+
+### 10c. Live check of "Download my data" and "Delete my account" (2026-12-27, with the owner's yes)
+
+**What was done.** A script drove headless Edge against the two live addresses only (the page and the API; it refuses any other address). It created **one made-up person** (e-mail ending in `@example.test`, a random password kept only in memory and in a private scratch file that was deleted after the erasure), gave the two consents, stored **SIMULATED** demo data, ran one analysis, downloaded the data, tried a wrong password, then erased the person through the page. No database access was used; everything went through the public page and API.
+
+**Result: 26 of 26 checks passed.**
+
+| Step | Result |
+|---|---|
+| Sign up on the live page, status light | passed (live page reached the live backend) |
+| Demo data | 1065 summaries stored, all labelled SIMULATED |
+| One analysis | saved (live engine reached) |
+| Download | the browser saved `stressguard-my-data-2026-12-27.json` (the server's own file name was readable, so the CORS fix works live); the file held the person's own account, **exactly 1065 readings, all SIMULATED**, 1 result, 1 device; **no password hash** in the file |
+| Wrong password on erase | refused in plain words; password field wiped; person still signed in; account still there (the API still answered 200) |
+| Erase | the page showed "Your account was erased" and the message was visible; it listed **1065 readings, 1 saved result, 1 device, 2 consent entries, 1 sign-in session** removed, and said the security log stays and that backups are not covered |
+| After the erasure | the old e-mail and password answer 401; the old access token answers 401; the tab holds no session |
+| Browser console | no script errors, no policy violations, no failed files (0 cold-start 503 answers this time, the backend was awake) |
+
+**What this proves:** on the live copy, `V8` and `erase_person` work on Neon for a real person's rows, the download is complete and honest, a wrong password erases nothing, and the page tells the truth about what is and is not removed.
+
+**What it does not prove (do not over-read it):**
+
+- The database was **not read directly**: that the audit rows stayed and that the person's organisation was renamed `Erased account` is shown by the tests on PostgreSQL in Docker (10) and by the function's own report, **not** by a look into the live Neon database.
+- One person, one browser (Edge, headless, on this PC). Not a real phone, not Chrome, not other people at the same time.
+- The data was SIMULATED. A real band's readings were not used, so the erasure of `MEASURED` rows on the live copy is shown only by the local tests.
+- It leaves on the live copy: its audit rows (append-only, no health values, no e-mail) and one organisation row named `Erased account` (suspended). This is by design and is the first such leftover on the live database.
+- The cold-start 503 on the page itself, and the three older made-up demo people, were not tested or touched.

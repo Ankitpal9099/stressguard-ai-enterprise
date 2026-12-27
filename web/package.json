@@ -6,7 +6,7 @@
   "description": "StressGuard AI Enterprise - the website screen (plain HTML, CSS and JavaScript, no build step, no dependencies)",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "serve": "node scripts/serve.mjs"
   }
 }

@@ -38,6 +38,7 @@ The earlier roadmap (`IMPLEMENTATION_ROADMAP.md`, phases 0 to 8) is partly absor
 ## 3. Phases
 
 ### X0. Finish and ship data rights (S)
+- **Status 2026-12-27 (later):** pushed (`4456349`) and deployed to the live backend and web page. First CI run: 3 of 4 jobs green (backend 284 tests); the web job failed on its test command, fixed locally, not yet pushed. **Done later the same day:** a real download and erasure on the live copy with a made-up person, 26 of 26 checks. **Still open:** deleting the 3 demo people, switching the live API description off, re-running CI green.
 - **What:** commit and push the Phase 1 work and these audit documents; read the first real CI run; then deploy the new backend and web page to the live copies; delete the three made-up demo people on the live database with the new feature; switch the public API description off.
 - **Needs from you:** a yes for the push; a **separate** yes for the deployment; a separate yes for the deletion of the three demo people and for the live setting change.
 - **Evidence:** CI run result (green or red, reported as it is); a live erase-and-export check with a made-up person; live Swagger answering 404.

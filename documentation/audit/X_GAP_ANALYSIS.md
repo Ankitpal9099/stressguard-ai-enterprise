@@ -144,7 +144,7 @@ The current page is a plain, tested test client, not a "premium" design. A new m
 | Secure authentication, roles | EXISTS | Tested. No e-mail verification, no password reset, no second factor yet (audit Phase 2). |
 | Encryption in transit | EXISTS | HTTPS, HSTS (live check). |
 | Encryption at rest | PARTLY | The database provider's disk encryption only. No application-level encryption of readings. Not verified for the live Neon database. |
-| Export, delete | EXISTS locally (Phase 1) | Built and tested; **not deployed**. |
+| Export, delete | EXISTS (Phase 1) | Built, tested, pushed and deployed on 2026-12-27; run once on the live copy with a made-up person (26 of 26 checks). |
 | Audit log, retention | EXISTS | Append-only log with no readings in it; raw 90 days, daily 730 days (defaults, to be set with a privacy officer). |
 | Privacy policy | MISSING | No text; needs a lawyer. |
 | DPDP review | MISSING | Needs a lawyer. The Rules were notified in November 2025; most duties apply from May 2027 (`X_PLATFORM_FACTS.md`, section 9). |

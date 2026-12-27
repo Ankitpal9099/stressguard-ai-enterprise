@@ -74,7 +74,7 @@ jobs:
           node-version: "24"
       - name: Test
         working-directory: web
-        run: node --test test/
+        run: node --test "test/*.test.mjs"
 
   secrets:
     name: No secrets in the repository

@@ -54,17 +54,17 @@ Phases 5 and 6 can move earlier if you want to show screens sooner; they do not 
 **Honest limits after this phase:** deletion proves the **database rows** are gone. Backups and provider logs are separate (Phase 7). The notice text is still missing (Phase 7).
 **Done when:** all tests green in CI; a deletion and an export run end to end on a local stack; documents updated.
 
-### Phase 1 status (2026-12-27): built and tested locally; NOT pushed, NOT deployed
+### Phase 1 status (2026-12-27): built, tested, pushed (`4456349`) and deployed to the live backend and web page; **run once on the live copy with a made-up person: 26 of 26 checks**
 
 | Item | Status |
 |---|---|
 | Account erasure (V8 `erase_person`, endpoint, service) | Done. Differences from the plan: it is in a module named `account` (not `accountdata`); the consent rows are **deleted with the person** (no hashed proof of withdrawal is kept; whether the law needs one is a question for a lawyer); no admin-side erasure |
 | Export | Done as JSON only (`GET /api/v1/me/export`); **no CSV** |
-| Delete the 3 demo people on the live database | **Not done.** Needs the new code deployed first and the owner's yes |
-| Switch for the API description | Done (`STRESSGUARD_API_DOCS_ENABLED`); live copy unchanged |
+| Delete the 3 demo people on the live database | **Not done.** The code is deployed; needs the owner's yes and the e-mail addresses and passwords of those people |
+| Switch for the API description | Done (`STRESSGUARD_API_DOCS_ENABLED`); **live setting not changed: the live description is still public** |
 | Trusted client address behind a proxy | Done (`STRESSGUARD_TRUSTED_PROXY_HOPS`, default 0); correct value for the live host **not verified** |
 | Per-person rate limits | Done (in memory, per instance) |
-| CI pipeline | Written, **never run**; engine package audit included, Java and web packages not scanned |
+| CI pipeline | Ran once: secret scan, engine (clean package audit) and backend (284 tests) green; web job failed on its test command (fix local, not re-run). Java and web packages not scanned |
 | Seven empty folders | Removed |
 | Web screens "Download my data" / "Delete my account" | Done; browser run 32 of 32 checks on a local stack |
 | Tests | Backend 284 (was 256), web 183 (was 168), engine 70 (unchanged); all run and passing on 2026-12-27 |
