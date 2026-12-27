@@ -1,6 +1,6 @@
 # StressGuard web screen (test copy)
 
-A small website for the StressGuard backend: **sign in or create an account, give two consents, make made-up demo data, press "Analyse", read the result.** It is plain HTML, CSS and JavaScript (ES modules). There is **no build step and no npm package**: the files in this folder are the files that are served.
+A small website for the StressGuard backend: **sign in or create an account, give two consents, add data (made-up demo data, or your own Bluetooth heart-rate band), press "Analyse", read the result.** It is plain HTML, CSS and JavaScript (ES modules). There is **no build step and no npm package**: the files in this folder are the files that are served.
 
 > **Not a medical device.** The screen shows a wellness indicator that compares a few body signals with the person's own usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. The calculation is a fixed formula, not a trained model; nobody has measured how accurate it is for real people.
 
@@ -10,16 +10,18 @@ A small website for the StressGuard backend: **sign in or create an account, giv
 |---|---|---|
 | Account | create an account (individual only) or sign in | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
 | 1. Consent | two separate switches, both off by default: *keep my summaries* and *analyse my summaries and keep the result* | `GET /consents`, `PUT /consents/{purpose}` |
-| 2. Demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
+| 2a. Your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says that stored readings cannot be deleted yet | `POST /devices`, `POST /biometrics` (a minute at a time) |
+| 2b. Demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
 | 3. Analyse | asks for an analysis of the last 15 minutes | `POST /analyses` |
 | Result | dial 0 to 100, what each signal did to the number, unusual readings, a trend with a plain one-day guess, general ideas, the disclaimer | (same answer) |
 | Saved results | list, open one, delete all (with a confirmation box) | `GET /predictions`, `DELETE /predictions` |
 
-What it does **not** do: connect a real wearable, create `MEASURED` data, delete demo summaries or accounts, send e-mail, reset a password, ask for a second factor. The screen says so at the bottom of the page.
+What it does **not** do: read anything except a standard Bluetooth heart-rate band (no breathing, skin temperature, skin conductance, steps; no watch), delete stored summaries or accounts, send e-mail, reset a password, ask for a second factor. The screen says so at the bottom of the page.
 
 ## Honest rules the code follows
 
-* Only `SIMULATED` data is made here, and it says `SIMULATED` everywhere it appears. The option for real readings is disabled while no such data exists.
+* Made-up data is always `SIMULATED` and says so everywhere. Band readings are `MEASURED`. The two are never mixed in one analysis. The option for real readings is disabled while none are stored.
+* **Band readings are never invented or filled up.** A minute with readings in fewer than 30 of its 60 seconds is skipped and counted. A signal the band does not report stays empty. Variability (RMSSD) is only added when the minute has at least 30 beat gaps and at least 80 % of their successive differences survive the clean-up (gaps of 300 to 2000 ms, no jump above 20 %, result at most 250 ms).
 * Nothing is invented on the page. A number on the screen is a number the backend sent. "Not enough data" is shown as "not enough data", with the reason.
 * The state (consents, how much data, saved results) is always read back from the server, never assumed.
 * Errors are shown in plain English with the request id. A wrong password never says whether the e-mail exists.
@@ -32,7 +34,8 @@ What it does **not** do: connect a real wearable, create `MEASURED` data, delete
 * Refresh tokens are single-use. The screen renews once at a time (parallel calls share one renewal) and ends the session if the renewal fails.
 * Signing out clears the tokens and every field of both forms.
 * If the server cannot be reached while the page restores a session, the stored session is kept and the page says why. Only a real answer from the server ends the session. The status light at the top follows every call, so it never says "Server ready" while the server is gone.
-* Open sign-up and unverified e-mail addresses are properties of the backend, not of this page. Use made-up data only.
+* Open sign-up and unverified e-mail addresses are properties of the backend, not of this page. **Readings stored here cannot be deleted yet** (no erasure in the backend), so the band step asks for a tick first and suggests a made-up e-mail address, so the readings are not tied to who you are.
+* Bluetooth: the header `Permissions-Policy: bluetooth=(self)` lets this page (and nobody else) use it. The page asks only for the standard heart-rate service, only listens (a test forbids every write call), asks the person to choose the band every time, and never stores or sends the band's own name or address.
 * There is **no legally reviewed privacy notice**. The consent texts are short and honest, but they are not a legal document.
 
 ## Files
@@ -53,6 +56,8 @@ web/
 │   ├── format.js     numbers, dates, dial and chart geometry
 │   ├── messages.js   plain-English texts for every error code
 │   ├── demo.js       the made-up demo person (seeded random numbers)
+│   ├── band.js       real readings: reads one heart-rate message, cuts the stream into minutes, summarises, queues and sends them
+│   ├── ble.js        the Web Bluetooth connection (choose, connect, reconnect, screen lock, stop)
 │   ├── pwa.js        registers the worker and shows the "Install app" button when the browser offers it
 │   └── dom.js        a tiny element builder that only creates text nodes
 ├── scripts/serve.mjs a local static server that applies the same headers
@@ -79,7 +84,7 @@ cd web
 node --test test/
 ```
 
-115 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) and the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends).
+168 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 
@@ -95,4 +100,15 @@ The worker (`sw.js`) stores only the page's own files, loads the newest ones whe
 
 See `documentation/DEPLOYMENT.md` (section 9). In short: a static project from this folder, then the backend must list the new address in `STRESSGUARD_CORS_ORIGINS`.
 
-**Test copy:** `https://stressguard-web-woad.vercel.app` (public; made-up data only; see section 9 for what it is and is not). Vercel chose this address by itself.
+**Test copy:** `https://stressguard-web-woad.vercel.app` (public, open sign-up, no reviewed privacy notice; made-up data or your own band; see section 9 for what it is and is not). Vercel chose this address by itself.
+
+## Use your own band
+
+Needs Chrome (or Edge) on Android or a computer, the test copy over `https://`, and a band that offers the standard Bluetooth **Heart Rate** service (most chest straps; many sports watches can broadcast it). Close other apps that hold the band's connection first.
+
+1. Sign in, switch on the first consent, tick the box under "Your own band", press **Connect band** and choose the band in the browser's list.
+2. **Keep the page open, in front, with the screen on, and sit or lie still.** The page cannot collect in the background, and a band cannot tell the analysis that you are moving, so a walk looks like stress. The page asks the browser to keep the screen on (and says when the browser refuses).
+3. Each finished minute is sent at once. If the server is away, finished minutes wait in memory (up to 4 hours) and are sent later. **Stop** sends what is finished and throws away the minute that was running. Closing or reloading the page loses the minute that was running and anything not yet sent.
+4. **The analysis needs at least 100 minutes with heart-rate values (and 100 with variability) on at least 3 different days before it gives a number.** Until then it says "not enough data" and shows no number. Only heart rate and variability are used from a band, so the result is based on two signals.
+
+A dropped connection is retried by itself (2, 4, 8, then every 15 seconds, 12 tries); after that the page says the connection was lost.

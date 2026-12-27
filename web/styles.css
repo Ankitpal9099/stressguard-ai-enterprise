@@ -171,6 +171,9 @@ details.more p, details.more ul { margin: .4rem 0 0; }
 .radio:has(input:disabled) { opacity: .6; }
 .radio-title { font-weight: 600; display: block; }
 .radio-help { display: block; font-size: .9rem; color: var(--ink-soft); }
+.band { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.band h3, .demo h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.band .btn:not(.btn-primary) { border-color: var(--brand); color: var(--brand); }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .8rem; margin: 0 0 .8rem; font-size: .95rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; font-weight: 600; }

@@ -5,12 +5,15 @@ import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
+import { Collector } from "./band.js";
+import { BandConnection, bluetoothAvailable, describeBandError } from "./ble.js";
 import {
-  alertBox, analyseView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, errorBox, historyView, insufficientView, resultView,
-  storedView, waiting,
+  alertBox, analyseView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, errorBox, historyView, insufficientView,
+  resultView, storedView, waiting,
 } from "./views.js";
 
 const DEMO_DEVICE = "Browser demo (made up)";
+const BAND_DEVICE = "My heart-rate band";
 const CLOCK_HINT = "Also check that the date, time and time zone of this device are right: demo readings are stamped with them.";
 const $ = (id) => document.getElementById(id);
 
@@ -37,6 +40,7 @@ const state = {
   dataMessage: null,
   historyMessage: null,
   hasResult: false,
+  band: { phase: "idle", detail: null, message: null, ack: false },
 };
 
 // ------------------------------------------------------------------------------------------------ the server light
@@ -65,6 +69,7 @@ async function checkServer() {
 // ------------------------------------------------------------------------------------------------ signed out / in
 
 function showSignedOut(message) {
+  teardownBand();
   Object.assign(state, { user: null, consents: null, history: null, historyPage: 0, hasResult: false, progress: null, dataMessage: null, historyMessage: null });
   state.counts = { SIMULATED: null, MEASURED: null, USER_ENTERED: null };
   state.newest = {};
@@ -98,6 +103,7 @@ async function enterApp(user) {
   replace($("result-body"), emptyResult());
   replace($("consent-body"), waiting("Loading your page..."));
   replace($("data-body"), "");
+  replace($("band-body"), "");
   replace($("analyse-body"), "");
   replace($("history-body"), waiting("Loading..."));
   $("main").focus();
@@ -170,6 +176,7 @@ function renderSteps() {
     }));
   }
   setStep("step-consent", "consent-chip", c.storing && c.analysing ? "done" : "todo");
+  if (!bandRunning()) renderBand();
 
   replace($("data-body"), dataView({
     counts: state.counts, newest: state.newest, canCreate: c.storing, scenario: state.scenario, busy: state.busy.data, progress: state.progress,
@@ -188,6 +195,130 @@ function renderHistory() {
   replace($("history-body"), state.historyMessage || "", historyView({
     page: state.history, deleting: state.busy.delete, onOpen: openStored, onPage: (p) => loadHistory(p), onDelete: askDelete,
   }));
+}
+
+// ------------------------------------------------------------------------------------------------ the band (real readings)
+
+let connection = null;
+let collector = null;
+let tickTimer = null;
+let storedSoFar = 0;
+
+function bandRunning() {
+  return ["choosing", "connecting", "live", "reconnecting"].includes(state.band.phase);
+}
+
+function renderBand() {
+  replace($("band-body"), bandView({
+    supported: bluetoothAvailable(), canConnect: consentState().storing, phase: state.band.phase, detail: state.band.detail,
+    message: state.band.message, ack: state.band.ack, onConnect: connectBand, onStop: stopBand,
+    onAck: (checked) => { state.band.ack = checked; renderBand(); const box = $("band-ack"); if (box) box.focus(); },
+  }));
+  renderBandStats();
+}
+
+function renderBandStats() {
+  const box = $("band-stats");
+  if (!box || !collector) return;
+  replace(box, bandStatsView({ stats: collector.stats, wake: connection ? connection.wake : "unsupported", phase: state.band.phase }));
+}
+
+function onBandState(phase, detail) {
+  state.band.phase = phase;
+  state.band.detail = detail;
+  if (phase === "lost") {
+    state.band.message = alertBox("bad", "The band connection was lost", "The band could not be reached again after several tries. What was finished is being sent.", { role: "alert" });
+    finishBand();
+  }
+  renderBand();
+}
+
+function onCollectorChange(stats) {
+  renderBandStats();
+  if (stats.stored > storedSoFar) {
+    const first = !state.counts.MEASURED;
+    state.counts.MEASURED = (state.counts.MEASURED || 0) + (stats.stored - storedSoFar);
+    state.newest.MEASURED = stats.lastStoredAt;
+    storedSoFar = stats.stored;
+    if (first) renderSteps(); // the analysis step can now offer the real readings
+  }
+  if (stats.halted && bandRunning()) stopBand();
+}
+
+async function ensureBandDevice() {
+  const list = await api.devices({ size: 100 });
+  const found = list.items.find((d) => d.deviceType === "BLE_HEART_RATE_BAND" && d.status === "ACTIVE" && d.name === BAND_DEVICE);
+  return found || (await api.createDevice(BAND_DEVICE, "BLE_HEART_RATE_BAND"));
+}
+
+async function connectBand() {
+  state.band.message = null;
+  storedSoFar = 0;
+  collector = null;
+  connection = new BandConnection({
+    bluetooth: navigator.bluetooth, wakeLock: navigator.wakeLock || null, doc: document,
+    onSample: (sample) => { if (collector) collector.addSample(sample); },
+    onState: onBandState,
+  });
+  // requestDevice has to run inside the tap, so the band is chosen first and the device record is made afterwards.
+  try {
+    await connection.connect();
+  } catch (e) {
+    const d = describeBandError(e);
+    state.band.message = alertBox("info", d.title, d.text, { role: "alert" });
+    connection = null;
+    renderBand();
+    return;
+  }
+  try {
+    const device = await ensureBandDevice();
+    collector = new Collector({ send: (records) => api.sendSummaries(records), deviceId: device.id, onChange: onCollectorChange });
+    tickTimer = setInterval(() => collector.tick(), 5000);
+    renderBandStats();
+  } catch (e) {
+    state.band.message = errorBox(e);
+    await connection.disconnect();
+    connection = null;
+    state.band.phase = "idle";
+    renderBand();
+  }
+}
+
+/** Ends a session: no more readings, finished minutes get one last try, the numbers are read again from the server. */
+async function finishBand() {
+  if (tickTimer) clearInterval(tickTimer);
+  tickTimer = null;
+  const c = collector;
+  if (c) {
+    await c.stop();
+    if (c.stats.pending > 0) {
+      state.band.message = alertBox("bad", `${c.stats.pending} finished minute${c.stats.pending === 1 ? "" : "s"} could not be sent`, "The server could not be reached or refused them. They were not stored.", { role: "alert" });
+    }
+    c.queue.length = 0;
+    c.stats.pending = 0;
+  }
+  await loadCounts();
+  renderBand();
+  renderSteps();
+}
+
+async function stopBand() {
+  if (connection) await connection.disconnect();
+  await finishBand();
+}
+
+/** Signing out: nothing is sent any more and nothing stays behind. */
+function teardownBand() {
+  if (tickTimer) clearInterval(tickTimer);
+  tickTimer = null;
+  if (connection) {
+    connection.onState = () => {};
+    connection.disconnect();
+  }
+  connection = null;
+  collector = null;
+  storedSoFar = 0;
+  state.band = { phase: "idle", detail: null, message: null, ack: false };
 }
 
 // ------------------------------------------------------------------------------------------------ actions
@@ -368,7 +499,7 @@ async function onRegister(e) {
   if (!name.value.trim()) problems.push([name, "Please enter a name (a made-up one is fine)."]);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) problems.push([email, "Please enter an e-mail address (a made-up one is fine)."]);
   if (password.value.length < 12) problems.push([password, "The password needs at least 12 characters."]);
-  if (!ack.checked) problems.push([ack, "Please confirm that you will not enter real health data."]);
+  if (!ack.checked) problems.push([ack, "Please confirm that you understand this is a test copy."]);
   [name, email, password, ack].forEach((i) => setInvalid(i, problems.some(([el]) => el === i)));
   if (problems.length) {
     replace(msg, alertBox("bad", "Please check the form.", "", { fields: problems.map(([, text]) => ({ field: "", message: text })) }));

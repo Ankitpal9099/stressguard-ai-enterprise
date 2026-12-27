@@ -472,7 +472,7 @@ The old engine key was unreadable, so a new random key was made in memory and se
 
 Real runs on the development PC. The unit tests need only Node (v26 here; no packages). The browser checks used the browser pane of the desktop app, which is **one** browser (a Chromium-based one). All data is made up and labelled `SIMULATED`.
 
-### 9a. Unit tests: 101 at first (115 after the install files, see 9g), all passing
+### 9a. Unit tests: 101 at first (115 after the install files, 168 after the band step; see 9g and 9h), all passing
 
 ```
 cd web
@@ -592,3 +592,45 @@ A deep link to another page while offline shows the browser's own error page (by
 - **Several tabs or windows at once**, a full disk (the browser may refuse to store the files), clearing the browser's data while the app is installed.
 - **Any attack on the worker** (limit 50 in `SECURITY.md`).
 - Still true from 9f: other browsers, screen readers, scanners, load.
+
+### 9h. Real readings from a Bluetooth heart-rate band (run 2026-12-27, after the commit `4e68aab`)
+
+Request: "I want to see real data". The page can now read a person's own standard Bluetooth heart-rate band and store one `MEASURED` summary per finished minute (`web/README.md`, "Use your own band"). **No real band was available. Everything below used a fake band that the test itself builds.**
+
+**Unit tests: 168, all passing** (53 new). `test/band.test.mjs` (34): the heart-rate message (8-bit and 16-bit values, beat gaps in 1/1024 s, the skin-contact bits, the energy field that moves the gaps, short and empty messages); variability (a clean minute, a few bad gaps left out, too few or too dirty gaps give no number, the 20 % rule on its own, the plausibility cap); the minute record (exact fields; **no breathing, temperature, conductance or steps**; quality is the share of the minute with readings; thin minutes skipped; numbers follow the backend's decimals); the clock-minute windows; the send queue (sent once, offline then later in order, 4-hour cap, a refused batch dropped, three refusals stop it, missing consent stops it at once, 401/429/503 keep the minutes, duplicates counted, stopping throws away the running minute); and source rules (no write call to the band, no `getDevices`, no network or storage in these files). `test/ble.test.mjs` (19): the connection run against a fake band and a fake screen lock (only the standard service is requested, readings arrive parsed, drops are retried 2/4/8/15 s and give up after 12, stopping releases band and screen and cancels waiting retries, a late drop message after stopping starts nothing, the screen lock is taken again when the page returns, the band's name and address never leave the module, error texts).
+
+**Break-it-on-purpose check: 16 changes to the new code, 16 caught** (skin contact not checked; heart-rate range removed; thin minutes accepted; the 20 % rule removed; a made-up steps value added; wrong label; missing consent no longer stops; the running minute kept at stop; queue never limited; no stop after repeated refusals; never gives up reconnecting; any device accepted; screen lock not released; reconnect after the person stopped; Bluetooth blocked by the header; a file missing from the offline list). **The first run caught 14.** The two misses were weak tests, not code: the 20 % rule was hidden by the separate 250 ms cap, and the "late drop" guard was unreachable through the normal path. Both tests were tightened and the check was run again (16 of 16). The check ran in a throw-away copy while a browser run used the real files.
+
+**Real-clock browser run: 27 of 27 checks** (headless Edge at 390 px width against the real backend jar, the real Python engine and a throw-away PostgreSQL, all on this PC; the fake band is injected as `navigator.bluetooth` and sends one message a second with realistic beat gaps). Scenario on the clock: connect on a minute boundary; the band drops for about 7 s in minute 1 and the page reconnects by itself; skin contact is lost for 45 s in minute 2; minutes 3 and 4 are clean; stop 12 s into minute 5.
+
+| Check | Result |
+|---|---|
+| Connect button locked until the first consent, and until the "cannot be deleted yet" tick | yes |
+| The page asks the browser for the standard heart-rate service only | yes |
+| A `BLE_HEART_RATE_BAND` device named "My heart-rate band" is created (the fake band's own name is not stored) | yes |
+| Dropped band shows the reconnect text, comes back by itself (3 connect attempts in all) | yes |
+| No skin contact shows "no reading with skin contact" | yes |
+| Stored / skipped | **4 stored, 1 skipped** (the contact-loss minute), nothing waiting |
+| What the server holds (read back by the API) | exactly 4 records, labelled `MEASURED`; only heart rate, variability and quality filled; heart rates 63 to 66, variability 29 to 33 ms; quality 1, 1, 0.88 (the minute with the drop), 0.95 |
+| Analysis on "Real readings" with a made-up 5-day fixture as the personal baseline | a wellness index was produced and labelled `MEASURED` (see the note) |
+| Browser errors or warnings | none |
+| No Bluetooth in the browser | the page says so and has no connect button |
+| Signing out while connected | the band is stopped and no more readings are taken in |
+
+*Note on the analysis:* a person's personal baseline needs at least 100 resting minutes with values on at least 3 days (`BASELINE_NOT_READY` otherwise), and a real session cannot produce that in minutes. For the run, 5 earlier days (750 minutes of made-up heart rate and variability) were stored through the API **in the throw-away local database only**, labelled `MEASURED` on the same band device, so the whole path could be seen once. **That fixture is not real data and its index number means nothing.** It was never put on the live copy. In an earlier run of the same test, the throttled fake band delivered only one usable minute (see the last list below); the analysis answered "not enough data" (1 usable record, 3 needed) and made no number, as it should.
+
+**What the checks found (all fixed):**
+
+- **The band would never have reconnected in a real browser.** The reconnect timer was stored on the connection object and called as its method; the browser refuses that ("Illegal invocation"). Node accepts it, so all unit tests passed. Found by the browser run (the page stayed in "reconnecting" for ever). Fix: the timer is called on its own. The test timers now throw like the browser's; the new test fails 4 tests with the old code.
+- **Texts that now told the opposite**: the banner said "please use made-up data only", the intro and the footer said a real wearable cannot be connected, the sign-up tick box said "I will not enter real health data", and the consent details said demo summaries cannot be deleted (real ones cannot either). Found by looking at the screenshot of the finished page. All four were rewritten, and a tick box was added to the band step because **real readings cannot be deleted** (`SECURITY.md` item 51).
+- Test-setup problems (no defect in the page): the headless browser throttled the fake band's own timer to one message a minute after about 40 s (the page was treated as hidden; fixed with the browser's no-throttling switches, the page itself was fine); one check ran before the page had made the device record; a hidden file was missing from the throw-away copy.
+
+**NOT tested (do not assume it works):**
+
+- **A real band, and any make of band.** The fake sends what the standard allows in the way I chose (one beat gap per beat, a message a second). Real bands differ: some send no beat gaps (the page then stores heart rate without variability, by design; only a unit test covers this, the browser run's fake always sends gaps), some send several gaps in one message or resend old ones, some report contact bits differently, some stop sending when the phone sleeps.
+- **A real phone**: Chrome's own Bluetooth chooser, the Android permission for nearby devices, what the screen lock really does, what happens when Chrome is sent to the background or the phone sleeps (the page says to keep it in front; the page cannot collect otherwise), battery use.
+- **Long sessions and several days.** The longest run was about 5 minutes. Hours of collecting, the 4-hour offline queue and days of use were not run. So the engine's rule (at least 100 minutes on 3 days) has never been met by anything but a made-up fixture.
+- **The live copy with a band.** The deploy was checked for files, headers and the page; nobody connected a band to it and no data was stored on it by these tests.
+- **Heart-rate variability quality against a reference.** RMSSD from one-minute windows is a short-term estimate; it was not compared with a medical recorder. Its clean-up rules are my choices (`web/README.md`).
+- **Movement.** A band sends no steps, so movement cannot be seen by the engine (`SECURITY.md` item 53). Not tested with a person who moves.
+- Other browsers: Web Bluetooth does not exist in Safari or Firefox (the page says so; tested by removing it from the test browser).

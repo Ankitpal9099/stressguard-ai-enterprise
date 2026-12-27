@@ -3,8 +3,8 @@
 
 /** The reasons an analysis can give for "not enough data". */
 export const REASONS = {
-  NO_RECORDS: "No summaries of this kind are stored for you yet. Make demo data first (step 2).",
-  NO_CURRENT_DATA: "There is nothing from the last 15 minutes. Make fresh demo data and press Analyse right away.",
+  NO_RECORDS: "No summaries of this kind are stored for you yet. Add some in step 2 first.",
+  NO_CURRENT_DATA: "There is nothing from the last 15 minutes. With a band: keep it connected for a few minutes and press Analyse right after. With demo data: make fresh demo data and press Analyse right away.",
   TOO_FEW_RECORDS_IN_WINDOW: "There are too few readings in the last 15 minutes to say anything.",
   BASELINE_NOT_READY: "Your own usual resting state cannot be worked out yet. It needs at least 100 resting readings per signal, spread over at least 3 days.",
   ACTIVE_DURING_WINDOW: "You were moving during the last 15 minutes. The index is only made while you are at rest, because movement also raises heart rate and skin conductance.",

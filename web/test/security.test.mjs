@@ -75,7 +75,8 @@ test("the other security headers are set", () => {
   assert.equal(headers["X-Frame-Options"], "DENY");
   assert.equal(headers["Cross-Origin-Opener-Policy"], "same-origin");
   assert.match(headers["Permissions-Policy"], /camera=\(\)/);
-  assert.match(headers["Permissions-Policy"], /bluetooth=\(\)/);
+  assert.match(headers["Permissions-Policy"], /bluetooth=\(self\)/, "only this page may use Bluetooth (the band step needs it)");
+  assert.doesNotMatch(headers["Permissions-Policy"], /bluetooth=\(\*\)/);
 });
 
 test("the backend address is a secure one (plain HTTP only for this computer) and is not read from the page address", () => {

@@ -96,7 +96,7 @@ function runWorker({ origin = "https://app.example.test", fetchImpl }) {
       skipWaiting: async () => {},
       clients: { claim: async () => {} },
     },
-    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v1"], delete: async (n) => { calls.push("delete " + n); return true; } },
+    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v2"], delete: async (n) => { calls.push("delete " + n); return true; } },
     Request: class { constructor(url, init) { this.url = new URL(url, origin + "/").href; this.init = init; } },
     Response: { error: () => "network-error" },
     URL,
@@ -127,7 +127,7 @@ test("the worker is network first: it uses and stores the fresh file, and uses t
   let installed;
   w.listeners.install({ waitUntil: (p) => { installed = p; } });
   await installed; // the install step stores the whole list once
-  assert.equal(w.store.size, 13, "all 13 files of the list are stored at install time");
+  assert.equal(w.store.size, 15, "all 15 files of the list are stored at install time");
   const first = await w.ask(w.origin + "/js/app.js");
   assert.ok(first.body.startsWith("v-"));
   assert.ok(w.store.has(w.origin + "/js/app.js"));

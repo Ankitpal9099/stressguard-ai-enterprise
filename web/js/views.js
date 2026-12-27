@@ -80,8 +80,87 @@ export function consentView({ items, policy, busyPurpose, onToggle }) {
       h("p", null, "This short text is the whole privacy notice of this test copy. A full, legally reviewed privacy notice does not exist yet, and nobody has checked this service against data-protection law."),
       h("ul", null,
         h("li", null, "Turning a consent off stops new use at once. It does not delete what is already stored."),
-        h("li", null, "Your demo summaries cannot be deleted from this screen. Your saved results can (see \"Your saved results\")."),
+        h("li", null, "Your stored summaries, demo or real, cannot be deleted from this screen or from the API yet. Your saved results can (see \"Your saved results\")."),
         h("li", null, "Each change is written to a log that cannot be edited."))));
+}
+
+// ------------------------------------------------------------------------------------------------ step 2: your own band (real readings)
+
+export const PHASE_TEXT = {
+  choosing: "Choose your band in the list that the browser shows.",
+  connecting: "Connecting to the band...",
+  live: "Connected. Each finished minute is stored as one summary.",
+  lost: "The band could not be reached again. Press \"Connect band\" to start again.",
+  stopped: "Stopped. The minutes that were finished have been sent. The minute that was running was thrown away, not stored half done.",
+};
+
+export function phaseText(phase, detail) {
+  if (phase === "reconnecting") return `The band connection dropped. Trying again (attempt ${(detail && detail.attempt || 0) + 1} of 12)...`;
+  return PHASE_TEXT[phase] || "";
+}
+
+const WAKE_TEXT = {
+  on: "The screen is kept on while this runs.",
+  off: "The screen is not being kept on. Keep it on yourself, otherwise the phone may cut the connection.",
+  refused: "The browser did not allow keeping the screen on. Keep it on yourself, otherwise the phone may cut the connection.",
+  unsupported: "This browser cannot keep the screen on for you. Keep it on yourself, otherwise the phone may cut the connection.",
+};
+
+/** The block with the buttons. It is drawn when the phase changes; the numbers underneath are drawn by bandStatsView. */
+export function bandView({ supported, canConnect, phase, detail, message, ack, onConnect, onStop, onAck }) {
+  const busy = phase === "choosing" || phase === "connecting";
+  const running = phase === "live" || phase === "reconnecting";
+  return h("section", { class: "band", "aria-labelledby": "band-h" },
+    h("h3", { id: "band-h" }, "Your own band (real readings)"),
+    h("p", { class: "small muted" },
+      "Wear a Bluetooth heart-rate band. This page reads your heart rate and the gaps between your beats, makes one summary per minute (average heart rate, and heart-rate variability when the beat gaps are clean) and stores it labelled MEASURED. Breathing, skin temperature, skin conductance and steps are not read, so they stay empty and are never made up."),
+    supported
+      ? h("div", null,
+        running || busy ? null : h("div", { class: "switch" },
+          h("input", { id: "band-ack", type: "checkbox", checked: ack ? true : undefined, "aria-describedby": "band-ack-hint", onChange: (e) => onAck(e.target.checked) }),
+          h("label", { for: "band-ack" },
+            h("span", { class: "switch-title" }, "Readings I store here cannot be deleted yet"),
+            h("span", { class: "switch-text", id: "band-ack-hint" }, "I understand this is a test copy without a reviewed privacy notice, and that stored readings cannot be deleted from it. I connect only my own band. Tip: sign up with a made-up e-mail address, so the readings are not tied to who you are."))),
+        running
+          ? h("button", { type: "button", class: "btn btn-block", id: "band-stop", onClick: onStop }, "Stop and send what is finished")
+          : h("button", { type: "button", class: "btn btn-primary btn-block", id: "band-connect", disabled: !canConnect || !ack || busy ? true : undefined, onClick: onConnect },
+            busy ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, busy ? "Connecting..." : "Connect band"),
+        !canConnect && !busy && !running ? h("p", { class: "hint" }, "Turn on the first consent to enable this.") : (!ack && !busy && !running ? h("p", { class: "hint" }, "Tick the box above to enable this.") : null))
+      : alertBox("info", "This browser cannot use Bluetooth bands", "Use Chrome on an Android phone, or Chrome or Edge on a computer. Safari (iPhone) and Firefox do not allow it."),
+    phaseText(phase, detail) ? h("p", { class: "small", role: "status", id: "band-phase" }, phaseText(phase, detail)) : null,
+    message,
+    h("div", { id: "band-stats" }),
+    h("details", { class: "more" },
+      h("summary", null, "Good to know before you rely on it"),
+      h("ul", null,
+        h("li", null, "Keep this page open, in front, and the screen on while it runs. The page cannot collect in the background."),
+        h("li", null, "Sit or lie still. A band cannot tell the analysis that you are moving, so a walk would look like stress."),
+        h("li", null, "The analysis needs at least 100 minutes with heart-rate values on at least 3 different days before it gives a number. Until then it says so and shows no number."),
+        h("li", null, "A minute with readings in fewer than 30 of its 60 seconds is skipped, not filled up. Variability is only added when the beat gaps of that minute are clean."),
+        h("li", null, "The band's own name and address are only used to connect. They are not stored and not sent to the server."),
+        h("li", null, "This is a wellness indicator from a fixed formula. It is not a medical measurement and it is not validated on people."))));
+}
+
+/** The live numbers under the band buttons. `stats` is Collector.stats, `wake` is BandConnection.wake. */
+export function bandStatsView({ stats, wake, phase }) {
+  const rows = [
+    ["Heart rate now", phase === "live" ? (stats.lastBpm ? `${stats.lastBpm} bpm` : "no reading with skin contact") : "-"],
+    ["Minutes stored (this time)", String(stats.stored)],
+    ["Finished, waiting to be sent", String(stats.pending)],
+    ["Skipped (too few readings)", String(stats.skipped)],
+  ];
+  if (stats.duplicates) rows.push(["Already stored before", String(stats.duplicates)]);
+  if (stats.rejected) rows.push(["Refused by the server", String(stats.rejected)]);
+  if (stats.dropped) rows.push(["Lost (server away for hours)", String(stats.dropped)]);
+  const wakeText = phase === "live" || phase === "reconnecting" ? WAKE_TEXT[wake] : null;
+  return h("div", null,
+    h("dl", { class: "facts" }, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])),
+    wakeText ? h("p", { class: "hint" }, wakeText) : null,
+    stats.halted
+      ? alertBox("bad", "Collecting stopped", stats.error ? undefined : "The server refused the data several times in a row.", { role: "alert" })
+      : null,
+    stats.error && !stats.halted ? h("div", null, errorBox(stats.error), h("p", { class: "hint" }, "Finished minutes wait here and are sent again on the next try.")) : null,
+    stats.halted && stats.error ? errorBox(stats.error) : null);
 }
 
 // ------------------------------------------------------------------------------------------------ step 2: demo data
@@ -92,7 +171,8 @@ export function dataView({ counts, newest, canCreate, scenario, busy, progress, 
       h("dt", null, basisBadge(src)),
       h("dd", null, counts[src] == null ? "..." : `${counts[src]} summaries${counts[src] > 0 && newest[src] ? ", newest " + formatDateTime(newest[src]) : ""}`),
     ]));
-  return h("div", null,
+  return h("section", { class: "demo", "aria-labelledby": "demo-h" },
+    h("h3", { id: "demo-h" }, "Or: made-up demo data"),
     h("p", { class: "small muted" }, "This makes up a person: 7 earlier days of resting readings and the last 15 minutes. Everything is invented here, labelled SIMULATED and stored on a demo device. It says nothing about real people."),
     h("fieldset", { class: "radios" },
       h("legend", null, "How do the newest 15 minutes look?"),
@@ -119,7 +199,7 @@ function progressBar(percent) {
 export function analyseView({ counts, canRun, basis, busy, onBasis, onRun }) {
   const choices = [
     { key: "SIMULATED", title: "Demo data", help: "Made-up readings made on this page (SIMULATED)." },
-    { key: "MEASURED", title: "Real readings", help: "Readings from a real device, or values you typed in (MEASURED and USER_ENTERED). This screen cannot add them yet." },
+    { key: "MEASURED", title: "Real readings", help: "Readings from your own band (MEASURED) and values you typed in (USER_ENTERED). Use \"Your own band\" above to add them." },
   ];
   return h("div", null,
     h("p", { class: "small muted" }, "Looks at the last 15 minutes and compares them with your own usual resting state over the last 28 days. The two kinds of data are never mixed."),

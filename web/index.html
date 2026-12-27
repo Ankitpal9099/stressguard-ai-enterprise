@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StressGuard - a wellness indicator (test copy)</title>
-  <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy with made-up demo data. Not a medical device.">
+  <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy: made-up demo data or your own heart-rate band. Not a medical device.">
   <meta name="color-scheme" content="light">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#17615e">
@@ -22,7 +22,7 @@
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 22a12 12 0 0 1 24 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M16 22 22 12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="22" r="2.6" fill="currentColor"/></svg>
         <span class="brand-name">StressGuard</span>
       </a>
-      <span class="badge badge-test" title="This is a test copy. Use made-up data only.">Test copy</span>
+      <span class="badge badge-test" title="This is a test copy. Nothing here is reviewed for privacy law.">Test copy</span>
       <p class="server-status" id="server-status" role="status" aria-live="polite"><span class="dot dot-wait" aria-hidden="true"></span><span id="server-status-text">Checking the server...</span></p>
       <button type="button" class="btn btn-install" id="install-btn" hidden>Install app</button>
       <div class="who" id="who" hidden>
@@ -33,7 +33,7 @@
   </header>
 
   <div class="notice" role="note">
-    <p><strong>Not a medical device.</strong> This shows how far some body signals are from <em>your own</em> usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. This is a <strong>test copy</strong>: please use made-up data only.</p>
+    <p><strong>Not a medical device.</strong> This shows how far some body signals are from <em>your own</em> usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. This is a <strong>test copy</strong>: it has no reviewed privacy notice, and what you store here cannot be deleted yet.</p>
   </div>
 
   <main id="main" tabindex="-1">
@@ -52,7 +52,7 @@
           <h2>What you should know first</h2>
           <ul>
             <li>The calculation is a <strong>fixed formula, not a trained model</strong>. Nobody has measured how accurate it is for real people.</li>
-            <li>In this test copy you can try the whole path with <strong>made-up demo data</strong> made in this page. A real wearable cannot be connected here yet.</li>
+            <li>You can try the whole path with <strong>made-up demo data</strong> made in this page, or connect <strong>your own Bluetooth heart-rate band</strong> (Chrome on Android or a computer) and store your real heart rate. Real readings cannot be deleted from this test copy yet.</li>
             <li>Your data is private to you. An administrator, a manager or the operators cannot read it through the application.</li>
           </ul>
         </div>
@@ -96,7 +96,7 @@
           </div>
           <div class="field field-check">
             <input id="reg-ack" name="ack" type="checkbox" required>
-            <label for="reg-ack">I understand this is a test copy, and I will <strong>not</strong> enter real health data.</label>
+            <label for="reg-ack">I understand this is a test copy: it has no reviewed privacy notice, and what I store here cannot be deleted yet.</label>
           </div>
           <div class="form-msg" id="register-msg" role="alert"></div>
           <button type="submit" class="btn btn-primary btn-block" id="register-btn">Create account</button>
@@ -114,7 +114,8 @@
             <div class="step-body" id="consent-body"></div>
           </li>
           <li class="step card" id="step-data" aria-labelledby="data-h">
-            <header class="step-head"><span class="step-no" aria-hidden="true">2</span><h2 id="data-h">Demo data</h2><span class="chip" id="data-chip"></span></header>
+            <header class="step-head"><span class="step-no" aria-hidden="true">2</span><h2 id="data-h">Your data</h2><span class="chip" id="data-chip"></span></header>
+            <div class="step-body" id="band-body"></div>
             <div class="step-body" id="data-body"></div>
           </li>
           <li class="step card" id="step-analyse" aria-labelledby="analyse-h">
@@ -141,8 +142,8 @@
     <div class="foot-inner">
       <h2 class="foot-h">What this screen does not do</h2>
       <ul>
-        <li>It does not connect a real wearable yet. Only made-up demo data can be created here.</li>
-        <li>It cannot delete your demo summaries or your account. It can delete your saved results.</li>
+        <li>It reads one kind of wearable only: a Bluetooth heart-rate band (heart rate and beat gaps). Breathing, skin temperature and skin conductance cannot be read, and no watch or other device is connected.</li>
+        <li>It cannot delete your stored summaries (demo or real) or your account. It can delete your saved results.</li>
         <li>It cannot send e-mail, reset a password or sign you in with a second factor.</li>
         <li>The calculation is a fixed formula. Its accuracy on people has not been measured and it has not been clinically validated.</li>
       </ul>

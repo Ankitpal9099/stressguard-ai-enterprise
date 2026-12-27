@@ -2,6 +2,40 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - audit for the "industry-level platform" master prompt (2026-12-27, last)
+
+### Added (documents only, no code changed)
+
+- `documentation/audit/`: `PROJECT_AUDIT.md`, `EXISTING_FEATURES.md`, `MISSING_FEATURES.md`, `SECURITY_AUDIT.md`, `IMPLEMENTATION_ROADMAP.md`. They record what exists, what is missing, 19 security findings with severity, and a phased plan (phases 0 to 8).
+- All three test suites were run again for the audit: backend 256, AI engine 70, web screen 168; all pass. The three live copies were called; the API description was found public (finding SA-06).
+- The most urgent finding: real readings can be stored on the public test copy and cannot be deleted (SA-01). The roadmap starts with data rights (delete and export), CI and small hardening.
+
+## Unreleased - the web screen can read a Bluetooth heart-rate band (2026-12-27, later still)
+
+### Added
+
+- **"Your own band (real readings)"** in step 2: the page connects to a standard Bluetooth heart-rate band with Web Bluetooth (`web/js/ble.js`), cuts the readings into one-minute windows and stores each finished minute as a `MEASURED` summary on a `BLE_HEART_RATE_BAND` device (`web/js/band.js`): average heart rate, heart-rate variability when the beat gaps are clean, quality score. Nothing else is read and nothing is invented: thin minutes are skipped and counted, other signals stay empty.
+- Collecting survives a short outage (finished minutes wait and are sent later), reconnects a dropped band by itself, keeps the screen on while it runs, stops at sign-out and when the server says consent is missing or refuses the data three times in a row.
+- A tick box before every connection: stored readings cannot be deleted yet.
+- 53 new tests (168 in total); a break-it-on-purpose check of the new code (16 of 16 caught); a real-clock browser run with a fake band against the real backend, engine and a throw-away database (27 of 27 checks); `TESTING.md` section 9h.
+
+### Changed
+
+- `web/vercel.json`: `Permissions-Policy` has `bluetooth=(self)` instead of `bluetooth=()`.
+- The offline file list has 15 files (cache `stressguard-shell-v2`).
+- Texts that said "made-up data only" / "a real wearable cannot be connected" were corrected (banner, intro, sign-up tick box, footer, consent details, analysis choice). The sign-up tick box no longer promises not to enter real data; it says the copy has no reviewed privacy notice and that stored data cannot be deleted yet.
+- `SECURITY.md` items 51 to 53.
+
+### Fixed (found while testing this, before release)
+
+- **A dropped band would never have reconnected in a real browser**: the reconnect timer was called as a method of another object, which browsers refuse ("Illegal invocation"). The unit tests ran in Node, which allows it; the browser run found it. The test timers now behave like the browser's (the new test fails 4 tests with the old code).
+- Two weak tests found by the break-it check (the 20 % artefact rule was hidden by another cap; the guard against a late drop message was unreachable).
+
+### Not tested
+
+- **A real band.** Only a fake band (made by the test) was connected. Different makes may send what the standard allows in different ways (no beat gaps, several per message, other flags).
+- A real phone, hours-long sessions, several days of collecting, the analysis on days of really recorded data (the browser run used 5 made-up days labelled `MEASURED` in a throw-away database, only to see the path; its number means nothing).
+
 ## Unreleased - the web screen can be installed on a phone (2026-12-27, later)
 
 ### Added
