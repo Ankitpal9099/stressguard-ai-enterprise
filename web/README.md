@@ -33,7 +33,8 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 * **Contrast is a test, not a promise.** `test/contrast.test.mjs` reads both themes from `styles.css` and checks 33 text pairs (4.5:1) and 21 shape pairs (3:1) in each theme (108 pair checks) plus 7 guards (the dark palette is the asked-for one, both themes define the same tokens, no colour literal outside the token blocks, spacing is a 4 px scale; 115 tests in all). Text on a bright button is dark in the dark theme, white on a deep colour in the light theme.
 * **Type and space.** System fonts first (Inter is named in the stack but **no font file is loaded**, so the content policy stays closed). Spacing is a 4 px scale, controls are at least 44 px high, focus rings are 3 px, reduced motion switches the shimmer and spinner off, forced-colours still works.
 * **The one thing kept on the device** is the theme word (`sg-theme`: `dark` or `light`; Auto removes it). It is a display preference, holds nothing about the person, and lives only in `js/theme.js` and `js/theme-init.js`. The security test still bans `localStorage` in every other file and checks that these two write nothing else.
-* **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet, the right-hand info panel and a fifth menu item (Scan, AI chat, Baseline have no feature behind them yet).
+* **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet and a fifth menu item (Scan, AI chat, Baseline have no feature behind them yet).
+* **Info panel and notification centre (built 2026-12-27, tested locally, not yet deployed).** The info panel is a column on the right from 84 rem (1344 px) and a fold-out under the screen on narrower ones; it explains the screen and shows where your own data stands, read from what the page loaded (it says "Loading..." until then). The bell in the header opens a list of up to 30 **real events of this visit** (a consent saved, data added, band connected or lost, analysis saved, results deleted, a file downloaded, the server not answering). It is in memory only: nothing is stored on the device or sent, there are no push messages, and the list is emptied on sign-out.
 
 ## Screens and navigation (U2 of `documentation/audit/UX_ROADMAP.md`; deployed 2026-12-27)
 
@@ -76,6 +77,8 @@ web/
 │   ├── app.js        state, sign-in, the path, the four screens, saved results
 │   ├── nav.js        the four screens: address fragment, router, menu width (no library)
 │   ├── dash.js       the Home overview: ring, bars and signal cards with line charts (drawn from stored data only)
+│   ├── info.js       the info panel: what the screen is for and where your own data stands (read from what was loaded)
+│   ├── notices.js    the notification centre: a short in-memory list of real events of this visit (nothing stored or sent)
 │   ├── api.js        the backend client (tokens, renewal, timeouts, error shape)
 │   ├── views.js      what is drawn (dial, bars, chart, cards, table)
 │   ├── format.js     numbers, dates, dial and chart geometry
@@ -111,7 +114,7 @@ cd web
 node --test "test/*.test.mjs"
 ```
 
-313 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation, 290 before the Home overview; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+337 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation, 290 before the Home overview; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

@@ -55,3 +55,14 @@ test("signing out clears every field of the sign-in and create-account forms (sh
     else assert.ok(body.includes(`"${f.id}"`), `${f.id} is not cleared when someone signs out`);
   }
 });
+
+test("signing out empties the notification list and the info panel, and the list only takes events while someone is signed in", () => {
+  const app = fs.readFileSync(path.join(web, "js", "app.js"), "utf8");
+  const body = app.slice(app.indexOf("function showSignedOut"), app.indexOf("function setBusy"));
+  for (const needle of ['replace($("info-body"))', "closeBell()", "notices.clear()", 'replace($("bell-body"))']) assert.ok(body.includes(needle), `showSignedOut does not do ${needle}`);
+  const note = app.slice(app.indexOf("function note("), app.indexOf("function renderBell"));
+  assert.match(note, /if \(state\.user\) notices\.add\(/, "an event is listed only while a person is signed in");
+  // a new visit starts with an empty list
+  const enter = app.slice(app.indexOf("async function enterApp"), app.indexOf("async function loadConsents"));
+  assert.ok(enter.includes("notices.clear()"), "enterApp starts a visit with an empty list");
+});

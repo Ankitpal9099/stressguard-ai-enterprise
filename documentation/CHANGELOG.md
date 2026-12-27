@@ -2,6 +2,38 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - right-hand info panel and notification centre (2026-12-27; built and tested on this computer, NOT pushed, NOT deployed)
+
+The owner asked to finish the eight features that were listed as "not built yet". Two of them can be built honestly from real data and are in this change. The other six need a decision, an account, a device or data that only the owner can give; they are listed at the end of this entry, not faked.
+
+### Added
+
+- **Info panel** (`web/js/info.js`, new). A column on the right from 84 rem (1344 px) wide, always open; on narrower screens a fold-out under the screen (closed on a fresh load, its heading is a 44 px button). It follows the screen (Home, Devices and data, History, Privacy and account, one honest text each, the same limits as the footer), shows **"Your data right now"** read from what the page loaded from the server (two consents On or Off, made-up summaries, real readings and typed values, newest stored summary, saved results, the kind of data the analysis uses; every number says "Loading..." until it is loaded and shows a real zero when nothing is stored), the scale words (the same text as next to the gauge, tested) and what the score is not. It makes no request of its own. The router (`js/nav.js`) got an optional `onChange(id)` callback for it.
+- **Notification centre** (`web/js/notices.js`, new). A bell in the header (signed in only) with a count that is part of its accessible name ("Notifications, 2 new"), and a panel (Close button, Escape, click elsewhere; focus goes to the panel title and back to the bell). The list holds up to 30 **real events of this visit**, newest first, each with a word for its kind (Done, Note, Problem) as well as a colour: consent turned on or off, demo data added (with the number the server stored), band connected, lost or session ended (with minutes stored or not sent), analysis saved (index and level), not enough data, analysis failed, saved results deleted, data file handed to the browser, server cannot be reached, server answers again, and failures of these. **It is not a message service, and the panel says so:** nothing is stored on the device, nothing is sent, no push messages reach a phone; the list is emptied on sign-out and at the start of a visit. Nothing is listed while nobody is signed in.
+- Service worker: cache `stressguard-shell-v6`, 21 files (`js/info.js`, `js/notices.js` added).
+
+### Found by the browser run, not by the unit tests (fixed in this change)
+
+- A new notification style used the class name `notice`, which the page's "Not a medical device" banner already uses: the banner became **3,675 px tall**. The new classes are now `log-*`, and `test/classnames.test.mjs` (new) fails if a class made by these two modules is used anywhere else or has no style.
+- On phones (up to 520 px) the header was `position: static`, so the notification panel was placed one screen height down. It is now `position: relative` (still not sticky); the panel is placed right under the header and its height keeps it above the bottom menu (checked at six widths).
+
+### Tests
+
+- New: `notices.test.mjs` (9), `info.test.mjs` (7), `classnames.test.mjs` (3); more in `nav.test.mjs` (2), `structure.test.mjs` (1), `typography.test.mjs` (1); the worker test now expects 21 files and cache v6. **337 web tests in total, all pass.** Break-it: **11 of 11** deliberate breaks caught (list cap, empty entry, unread count, a guessed 0 instead of "Loading...", different scale words, the class-name clash, sign-out leaving the panel, events while signed out, missing offline file, router callback, bell text size).
+- Browser run on the local stack (headless Edge, one made-up person): **33 of 33** checks (a second full run also 33 of 33; one earlier run stopped on a 40 s wait in the delete step and could not be explained afterwards, the two runs after it passed). The older overview and text-size run: see `TESTING.md` section 13h.
+
+### Not tested
+
+- Band events (connected, lost, session ended), the "not enough data" entry, and the data-file download entry were **not** exercised in a browser (no band, and a download writes to the Downloads folder); they are code paths only. No real phone, tablet, iPhone or screen reader. Not pushed, not deployed.
+
+### Still NOT built (six of the eight; each needs something from the owner, see `documentation/audit/X_ROADMAP.md`)
+
+- **Camera stress scan:** needs the header change `camera=(self)`, a consent purpose and volunteers for a comparison (D6, X5). Its accuracy would be unmeasured; it would be labelled experimental.
+- **Smartwatch centre:** needs to know which watch the owner has (D3) and either a native Android app (Health Connect, X4) or a vendor developer account; a web page can only read a heart-rate broadcast.
+- **AI chat or voice:** needs a decision between rules and templates only (recommended, not an AI) or an outside language model with its key, cost and privacy decision (D4, X9); voice also needs the microphone header.
+- **Sleep, recovery and activity cards, and the mood grid:** the backend has nowhere to store them yet (data model v2, X3, a new table and migration); a band does not measure sleep or activity.
+- **Hindi:** no blocker except the work and a review by a Hindi reader; backend answer texts would stay English.
+
 ## Unreleased - text size pass for the Home overview and the charts (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
 
 The owner asked to look at the font size. Measured first (real drawn size in headless Edge, live copy, phone width 390 px): body text is 16 px, but the numbers and dates in the new bars chart were **10.5 px**, the axis labels of the trend chart **11.3 px**, the "calmer than usual" labels and the badges and chips 12 px, and the new card captions, the menu labels and the table headings 13 px.
@@ -19,7 +51,7 @@ The owner asked to look at the font size. Measured first (real drawn size in hea
 
 ### Not done
 
-- Deployed live afterwards (web project only, deployment `stressguard-4c2zrwy7r`): 19 of 19 files byte-identical, worker cache still `v5` (the files changed, the list did not), installable, signed-out pages 8 of 8, the smallest text on the live sign-in page is 12 px (a badge) at 320, 390 and 1440 px, and the live stylesheet holds the new sizes. **The signed-in screens were not measured live after this deploy** (no account was made for it); they were measured on the local stack (16 of 16).
+- Deployed live afterwards (web project only, deployment `stressguard-4c2zrwy7r`): 19 of 19 files byte-identical, worker cache still `v5` (the files changed, the list did not), installable, signed-out pages 8 of 8, the smallest text on the live sign-in page is 12 px (a badge) at 320, 390 and 1440 px, and the live stylesheet holds the new sizes. The signed-in screens were then measured live with one made-up person, erased again: 13 of 13 checks, smallest drawn text 12 px (badges and chips) on all four screens at 320, 390 and 1440 px (`TESTING.md` 13g).
 - Badges and chips stay at 12 px (short upper-case labels); menu labels at 13 px.
 - No real phone, no screen reader; the owner's own phone settings (system font size) were not tried.
 

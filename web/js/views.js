@@ -88,6 +88,11 @@ const CONSENT_TEXT = {
 
 export const CONSENT_ORDER = ["BIOMETRIC_PROCESSING", "STRESS_ANALYSIS"];
 
+/** The short name of a consent, as the page shows it. */
+export function consentTitle(purpose) {
+  return CONSENT_TEXT[purpose] ? CONSENT_TEXT[purpose].title : String(purpose);
+}
+
 export function consentView({ items, policy, busyPurpose, onToggle }) {
   const byPurpose = new Map(items.map((i) => [i.purpose, i]));
   const rows = CONSENT_ORDER.map((purpose) => {

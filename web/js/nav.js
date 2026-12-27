@@ -83,8 +83,9 @@ export function initNavToggle({ shell, button, text, wide }) {
  * @param links  { home, devices, ... } one link per route (gets aria-current="page" while shown)
  * @param suffix the name that follows the screen name in the tab title
  * @param baseTitle the tab title to restore when nobody is signed in
+ * @param onChange  optional: called with the screen id each time a screen is shown (the info panel follows the screen)
  */
-export function createRouter({ doc, win, shell, nav, panels, links, suffix, baseTitle }) {
+export function createRouter({ doc, win, shell, nav, panels, links, suffix, baseTitle, onChange }) {
   let signedIn = false;
   let current = null;
 
@@ -96,6 +97,7 @@ export function createRouter({ doc, win, shell, nav, panels, links, suffix, base
       else links[route.id].removeAttribute("aria-current");
     }
     doc.title = `${titleOf(id)} - ${suffix}`;
+    if (typeof onChange === "function") onChange(id);
     if (focus) {
       // the heading of the new screen takes the keyboard focus, so a screen reader announces where you are
       panels[id].querySelector("h1").focus();

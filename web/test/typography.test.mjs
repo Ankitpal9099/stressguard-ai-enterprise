@@ -45,6 +45,11 @@ test("captions, table headings and chart text have a floor", () => {
   assert.ok(sizeFor(".ring-sub") >= 11);
 });
 
+test("the notification panel and the info panel stay readable", () => {
+  for (const sel of [".bell-count", ".log-kind", ".log-time"]) assert.ok(sizeFor(sel) >= 13, `${sel} is ${sizeFor(sel)} px`);
+  for (const sel of [".log-item", ".info-row"]) assert.ok(sizeFor(sel) >= 15, `${sel} is ${sizeFor(sel)} px`);
+});
+
 test("body text is 16 px: the page does not shrink the base size", () => {
   const body = css.match(/\bbody\s*\{([^}]*)\}/);
   assert.ok(body, "body rule");

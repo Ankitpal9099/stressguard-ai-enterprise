@@ -57,9 +57,21 @@
       </button>
       <span class="visually-hidden" id="theme-live" role="status" aria-live="polite"></span>
       <div class="who" id="who" hidden>
+        <button type="button" class="btn btn-quiet bell-btn" id="bell" aria-expanded="false" aria-controls="bell-panel">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 21a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="visually-hidden" id="bell-label">Notifications</span>
+          <span class="bell-count" id="bell-count" aria-hidden="true" hidden></span>
+        </button>
         <span class="who-name" id="who-name"></span>
         <button type="button" class="btn btn-quiet" id="sign-out">Sign out</button>
       </div>
+    </div>
+    <div class="bell-panel" id="bell-panel" role="region" aria-labelledby="bell-h" hidden>
+      <div class="bell-head">
+        <p class="bell-title" id="bell-h" tabindex="-1">Notifications</p>
+        <button type="button" class="btn btn-quiet" id="bell-close">Close</button>
+      </div>
+      <div id="bell-body"></div>
     </div>
   </header>
 
@@ -207,6 +219,13 @@
           <div id="erase-body"></div>
         </section>
       </section>
+
+      <aside class="info" id="info" aria-label="Info about this screen and your data">
+        <details class="info-details" id="info-details">
+          <summary class="info-summary" id="info-summary">Info: this screen and your data</summary>
+          <div class="info-body" id="info-body"></div>
+        </details>
+      </aside>
 
     </div>
   </main>

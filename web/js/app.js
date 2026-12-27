@@ -4,15 +4,18 @@
 import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
-import { formatBytes } from "./format.js";
+import { formatBytes, formatIndex, levelInfo } from "./format.js";
 import { dashView, greeting } from "./dash.js";
+import { infoView } from "./info.js";
+import { bellCount, bellLabel, createNotices, noticesView } from "./notices.js";
+import { describeError, reasonText } from "./messages.js";
 import { initThemeButton } from "./theme.js";
 import { createRouter, initNavToggle, ROUTES } from "./nav.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
 import { Collector } from "./band.js";
 import { BandConnection, bluetoothAvailable, describeBandError } from "./ble.js";
 import {
-  alertBox, analyseNextLink, analyseView, pathView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
+  alertBox, analyseNextLink, analyseView, pathView, bandStatsView, bandView, chip, consentTitle, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
   exportView, historyView, insufficientView, resultView, skeleton, storedView, waiting,
 } from "./views.js";
 
@@ -56,6 +59,8 @@ function freshDash() {
 }
 
 let router = null; // the screen switcher (js/nav.js), made in start()
+const notices = createNotices(); // real events of this visit, in memory only (js/notices.js)
+let serverKind = null;
 
 // ------------------------------------------------------------------------------------------------ the server light
 
@@ -65,6 +70,10 @@ function setServer(kind, text) {
   if (dot.className === "dot dot-" + kind && label.textContent === text) return; // a status region must not repeat itself
   dot.className = "dot dot-" + kind;
   label.textContent = text;
+  const before = serverKind;
+  serverKind = kind;
+  if (kind === "bad" && before !== "bad") note("bad", "The server cannot be reached right now", "Check your connection. After a pause the server can need up to 30 seconds to wake up.");
+  if (kind === "ok" && before === "bad") note("ok", "The server answers again", "");
   // the start-up splash shows the same real answer
   $("splash-server").textContent = text;
   $("splash-server-spin").hidden = kind !== "wait";
@@ -99,6 +108,10 @@ function showSignedOut(message) {
   state.dash = freshDash();
   replace($("dash-body"));
   $("dash-greet").textContent = ""; // the name of the last person must not stay in the page
+  replace($("info-body")); // the counts of the last person must not stay in the page
+  closeBell();
+  notices.clear(); // the events of the last visit must not stay for the next person
+  replace($("bell-body"));
   state.counts = { SIMULATED: null, MEASURED: null, USER_ENTERED: null };
   state.newest = {};
   state.account = { exporting: false, exportMessage: null, eraseOpen: false };
@@ -140,6 +153,8 @@ async function enterApp(user) {
   replace($("path-body"), waiting("Loading your page..."), skeleton());
   state.dash = freshDash();
   renderDash();
+  notices.clear(); // a visit starts with an empty list
+  renderInfo();
   replace($("consent-body"), waiting("Loading your page..."), skeleton());
   replace($("data-body"), "");
   replace($("band-body"), "");
@@ -277,6 +292,7 @@ function renderSteps() {
   setStep("step-analyse", "analyse-chip", !(c.storing && c.analysing && total > 0) ? "locked" : state.hasResult || (state.history && state.history.totalItems > 0) ? "done" : "todo");
   renderPath(total);
   renderDash();
+  renderInfo();
 }
 
 /** The Home screen's path: the three steps with their real status and a link to the screen where each is done. */
@@ -297,6 +313,49 @@ function renderHistory() {
   replace($("history-body"), state.historyMessage || "", historyView({
     page: state.history, deleting: state.busy.delete, onOpen: openStored, onPage: (p) => loadHistory(p), onDelete: askDelete,
   }));
+  renderInfo();
+}
+
+// ------------------------------------------------------------------------------------------------ info panel and notifications
+
+/** The info panel: what the screen is for, and where your own data stands, read from what was loaded. */
+function renderInfo(route) {
+  replace($("info-body"), infoView({
+    route: route || (router && router.current()) || "home",
+    consents: state.consents ? consentState() : null,
+    counts: state.counts, newest: state.newest, basis: state.basis, history: state.history,
+  }));
+}
+
+/** One real event for the notification list. Nothing is listed while nobody is signed in. */
+function note(kind, title, text) {
+  if (state.user) notices.add(kind, title, text);
+}
+
+function renderBell() {
+  const n = notices.unread();
+  $("bell-label").textContent = bellLabel(n);
+  const badge = $("bell-count");
+  badge.textContent = bellCount(n);
+  badge.hidden = n === 0;
+  if (!$("bell-panel").hidden) {
+    replace($("bell-body"), noticesView(notices.list(), { onClear: () => { notices.clear(); $("bell-h").focus(); } }));
+  }
+}
+
+function openBell() {
+  $("bell-panel").hidden = false;
+  $("bell").setAttribute("aria-expanded", "true");
+  notices.markRead();
+  renderBell();
+  $("bell-h").focus();
+}
+
+function closeBell({ focusBell = false } = {}) {
+  if ($("bell-panel").hidden) return;
+  $("bell-panel").hidden = true;
+  $("bell").setAttribute("aria-expanded", "false");
+  if (focusBell) $("bell").focus();
 }
 
 // ------------------------------------------------------------------------------------------------ the band (real readings)
@@ -330,6 +389,7 @@ function onBandState(phase, detail) {
   state.band.detail = detail;
   if (phase === "lost") {
     state.band.message = alertBox("bad", "The band connection was lost", "The band could not be reached again after several tries. What was finished is being sent.", { role: "alert" });
+    note("bad", "The band connection was lost", "The band could not be reached again after several tries.");
     finishBand();
   }
   renderBand();
@@ -368,6 +428,7 @@ async function connectBand() {
   } catch (e) {
     const d = describeBandError(e);
     state.band.message = alertBox("info", d.title, d.text, { role: "alert" });
+    note("info", d.title, "");
     connection = null;
     renderBand();
     return;
@@ -377,8 +438,10 @@ async function connectBand() {
     collector = new Collector({ send: (records) => api.sendSummaries(records), deviceId: device.id, onChange: onCollectorChange });
     tickTimer = setInterval(() => collector.tick(), 5000);
     renderBandStats();
+    note("ok", "Band connected", "One summary is made and sent for each finished minute.");
   } catch (e) {
     state.band.message = errorBox(e);
+    note("bad", "The band could not be set up", describeError(e).title);
     await connection.disconnect();
     connection = null;
     state.band.phase = "idle";
@@ -393,7 +456,9 @@ async function finishBand() {
   const c = collector;
   if (c) {
     await c.stop();
+    note(c.stats.stored > 0 ? "ok" : "info", "Band session ended", `${c.stats.stored} finished minute${c.stats.stored === 1 ? "" : "s"} stored.`);
     if (c.stats.pending > 0) {
+      note("bad", `${c.stats.pending} finished minute${c.stats.pending === 1 ? "" : "s"} could not be sent`, "They were not stored.");
       state.band.message = alertBox("bad", `${c.stats.pending} finished minute${c.stats.pending === 1 ? "" : "s"} could not be sent`, "The server could not be reached or refused them. They were not stored.", { role: "alert" });
     }
     c.queue.length = 0;
@@ -433,11 +498,13 @@ async function changeConsent(purpose, granted, input) {
   } catch (e) {
     input.checked = !granted;
     state.busy.consent = null;
+    note("bad", "A consent could not be saved", describeError(e).title);
     if (e && e.code === "POLICY_VERSION_MISMATCH") await loadConsents();
     replace($("consent-body"), errorBox(e), $("consent-body").firstChild);
     return;
   }
   state.busy.consent = null;
+  note("ok", granted ? "Consent turned on" : "Consent turned off", consentTitle(purpose));
   await loadConsents();
   const again = $("consent-" + purpose.toLowerCase());
   if (again) again.focus();
@@ -474,8 +541,10 @@ async function createDemo() {
     const c = consentState();
     state.dataMessage = [made, c.storing && c.analysing ? analyseNextLink() : null]; // the analysis is on the Home screen
     state.basis = "SIMULATED";
+    note("ok", `Added ${accepted} made-up summaries`, "They are labelled SIMULATED and kept on a demo device.");
   } catch (e) {
     state.dataMessage = errorBox(e, { clockHint: CLOCK_HINT });
+    note("bad", "Demo data could not be added", describeError(e).title);
   }
   state.busy.data = false;
   state.progress = null;
@@ -503,13 +572,17 @@ async function runAnalysis() {
     if (resp.status === "OK" && resp.prediction) {
       state.hasResult = true;
       showResult(resultView(resp));
+      note("ok", "Analysis saved", `Index ${formatIndex(resp.prediction.stressIndex)}, level ${levelInfo(resp.prediction.level).label}.`);
       await loadHistory(0);
     } else {
       showResult(insufficientView(resp));
+      const first = Array.isArray(resp.reasons) && resp.reasons[0] ? reasonText(resp.reasons[0].code) : "";
+      note("info", "Not enough data for an analysis", first);
     }
   } catch (e) {
     state.busy.analyse = false;
     showResult(errorBox(e));
+    note("bad", "The analysis failed", describeError(e).title);
   }
   $("result-card").setAttribute("aria-busy", "false");
   renderSteps();
@@ -543,8 +616,10 @@ async function doDelete() {
     state.historyMessage = alertBox("ok", `Deleted ${res.deleted} saved result${res.deleted === 1 ? "" : "s"}.`, "", { role: "status" });
     state.hasResult = false;
     replace($("result-body"), emptyResult());
+    note("ok", `Deleted ${res.deleted} saved result${res.deleted === 1 ? "" : "s"}`, "Your stored summaries and consents were not touched.");
   } catch (e) {
     state.historyMessage = errorBox(e);
+    note("bad", "Saved results could not be deleted", describeError(e).title);
   }
   state.busy.delete = false;
   await loadHistory(0);
@@ -596,8 +671,10 @@ async function downloadMyData() {
     saveBlob(blob, filename);
     state.account.exportMessage = alertBox("ok", "Your file is ready",
       `${filename} (${formatBytes(blob.size)}) was handed to your browser. Look in your downloads. Keep it somewhere safe: it is not encrypted.`, { role: "status" });
+    note("ok", "Your data file was handed to your browser", `${filename} (${formatBytes(blob.size)}). It is not encrypted.`);
   } catch (e) {
     state.account.exportMessage = errorBox(e);
+    note("bad", "Your data file could not be downloaded", describeError(e).title);
   }
   state.account.exporting = false;
   renderExport();
@@ -735,8 +812,27 @@ async function start() {
     panels[route.id] = $("panel-" + route.id);
     links[route.id] = $("nav-" + route.id);
   }
-  router = createRouter({ doc: document, win: window, shell: $("shell"), nav: $("nav"), panels, links, suffix: "StressGuard (test copy)", baseTitle: document.title });
+  router = createRouter({ doc: document, win: window, shell: $("shell"), nav: $("nav"), panels, links, suffix: "StressGuard (test copy)", baseTitle: document.title, onChange: (id) => renderInfo(id) });
   initNavToggle({ shell: $("shell"), button: $("nav-toggle"), text: $("nav-toggle-text"), wide: window.matchMedia("(min-width: 1100px)").matches });
+  // the bell: a list of real events of this visit; Escape or a click elsewhere closes it
+  notices.subscribe(() => {
+    if (!$("bell-panel").hidden) notices.markRead();
+    renderBell();
+  });
+  $("bell").addEventListener("click", () => ($("bell-panel").hidden ? openBell() : closeBell({ focusBell: true })));
+  $("bell-close").addEventListener("click", () => closeBell({ focusBell: true }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("bell-panel").hidden) closeBell({ focusBell: true });
+  });
+  document.addEventListener("click", (e) => {
+    if (!$("bell-panel").hidden && !$("bell-panel").contains(e.target) && !$("bell").contains(e.target)) closeBell();
+  });
+  // the info panel: always open on a wide screen, a fold-out under the screen on a narrow one
+  const wideInfo = window.matchMedia("(min-width: 84rem)");
+  const syncInfo = () => { if (wideInfo.matches) $("info-details").open = true; };
+  wideInfo.addEventListener("change", syncInfo);
+  $("info-details").addEventListener("toggle", syncInfo);
+  syncInfo();
   $("repo-link").href = config.repoUrl;
   $("docs-link").href = config.docsUrl;
   $("show-login").addEventListener("click", () => toggleAuth("login"));

@@ -305,6 +305,57 @@ dialog::backdrop { background: var(--scrim); }
 .panel-side { display: grid; gap: var(--s-4); align-content: start; grid-template-columns: minmax(0, 1fr); }
 .panel-narrow { max-width: 52rem; }
 .panel-narrow > .card + .card { margin-top: var(--s-4); }
+
+/* ---- notification centre (bell in the header) and info panel */
+.bell-btn { position: relative; padding-inline: var(--s-3); }
+.bell-count {
+  min-width: 1.25rem; height: 1.25rem; padding: 0 var(--s-1); display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: 0.8125rem; font-weight: 700; line-height: 1;
+}
+.bell-panel {
+  position: absolute; z-index: 30; top: 100%; right: max(var(--page-x), env(safe-area-inset-right)); width: min(26rem, calc(100vw - 2 * var(--page-x)));
+  max-height: calc(100vh - 15rem); max-height: min(32rem, calc(100dvh - 15rem)); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: var(--s-4);
+}
+.bell-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.bell-title { margin: 0; font-size: 1.125rem; font-weight: 700; outline: none; }
+.log-list { list-style: none; margin: var(--s-3) 0; padding: 0; display: grid; gap: var(--s-2); }
+.log-item {
+  display: grid; grid-template-columns: 5rem minmax(0, 1fr); column-gap: var(--s-3); row-gap: 0.125rem; border: 1px solid var(--divider);
+  border-radius: var(--r-md); background: var(--surface-2); padding: var(--s-2) var(--s-3); font-size: 0.9375rem; overflow-wrap: anywhere;
+}
+.log-ok { background: var(--ok-soft); border-color: var(--ok-line); }
+.log-bad { background: var(--err-soft); border-color: var(--err-line); }
+.log-kind { grid-column: 1; grid-row: 1; font-weight: 700; font-size: 0.875rem; color: var(--text-2); }
+.log-ok .log-kind { color: var(--ok-text); }
+.log-bad .log-kind { color: var(--err-text); }
+.log-title { grid-column: 2; grid-row: 1; }
+.log-text { grid-column: 2; color: var(--text-2); }
+.log-time { grid-column: 2; font-size: 0.875rem; color: var(--text-2); }
+.log-empty { margin: var(--s-3) 0; }
+
+.info { margin-top: var(--s-6); }
+.info-details { background: var(--surface); border: 1px solid var(--divider); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+.info-summary { cursor: pointer; min-height: var(--btn-h); display: flex; align-items: center; padding: var(--s-2) var(--s-4); font-weight: 600; border-radius: var(--r-lg); }
+.info-summary::after { content: "+"; margin-left: auto; font-size: 1.25rem; color: var(--text-2); }
+.info-details[open] > .info-summary::after { content: "\2212"; }
+.info-summary:hover { background: var(--surface-2); }
+.info-body { padding: 0 var(--s-4) var(--s-4); }
+.info-block + .info-block { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--divider); }
+.info-block h3 { margin-bottom: var(--s-2); }
+.info-block p { margin-bottom: var(--s-2); }
+.info-list { margin: 0; display: grid; gap: var(--s-2); }
+.info-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); font-size: 0.9375rem; }
+.info-row dt { color: var(--text-2); }
+.info-row dd { margin: 0; font-weight: 600; text-align: right; }
+@media (min-width: 84rem) {
+  /* wide screens: the info panel is a column on the right, always open */
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; column-gap: var(--s-6); align-items: start; }
+  .app > .panel { grid-column: 1; }
+  .app > .info { grid-column: 2; grid-row: 1; margin-top: 0; position: sticky; top: 5.5rem; }
+  .info-summary { pointer-events: none; cursor: default; }
+  .info-summary::after { content: none; }
+}
 .step-head { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); }
 .step-head h2 { margin: 0; flex: 1; }
 
@@ -558,7 +609,7 @@ table.history td.num { font-variant-numeric: tabular-nums; font-weight: 700; }
   .server-status { order: 4; margin-left: 0; flex: 1 1 auto; }
   .btn-install { order: 5; }
   .who { order: 5; margin-left: auto; }
-  .top { position: static; } /* a three-row header would cover too much of a phone screen */
+  .top { position: relative; } /* not sticky: a three-row header would cover too much of a phone screen. Relative (not static) so the notification panel hangs under it */
   .theme-btn .theme-label { display: none; } /* the icon and the accessible name stay */
   .theme-btn { padding-inline: var(--s-3); min-width: var(--btn-h); }
   /* the saved results: one small card per row instead of a wide table (the table roles are set in the markup) */

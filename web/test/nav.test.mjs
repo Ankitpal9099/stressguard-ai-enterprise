@@ -33,7 +33,7 @@ function fakeElement(name) {
   return el;
 }
 
-function rig({ hash = "" } = {}) {
+function rig({ hash = "", onChange } = {}) {
   const panels = {};
   const links = {};
   for (const id of ids) {
@@ -57,12 +57,30 @@ function rig({ hash = "" } = {}) {
   const doc = { title: "Start title" };
   const shell = fakeElement("shell");
   const nav = Object.assign(fakeElement("nav"), { hidden: true });
-  const router = createRouter({ doc, win, shell, nav, panels, links, suffix: "StressGuard (test copy)", baseTitle: "Start title" });
+  const router = createRouter({ doc, win, shell, nav, panels, links, suffix: "StressGuard (test copy)", baseTitle: "Start title", onChange });
   const visible = () => ids.filter((id) => !panels[id].hidden);
   const current = () => ids.filter((id) => links[id].getAttribute("aria-current") === "page");
   const navigate = (newHash) => { win.location.hash = newHash; handlers.hashchange(); };
   return { router, panels, links, win, doc, shell, nav, events, visible, current, navigate };
 }
+
+// ------------------------------------------------------------------------------------------------ the info panel follows the screen
+
+test("the router tells the page each time a screen is shown, and never while nobody is signed in", () => {
+  const seen = [];
+  const r = rig({ onChange: (id) => seen.push(id) });
+  r.router.setSignedIn(true);
+  r.navigate("#/history");
+  r.router.go("account");
+  r.navigate("#/nothing"); // an unknown screen goes home
+  assert.deepEqual(seen, ["home", "history", "account", "home"]);
+  r.router.setSignedIn(false);
+  assert.deepEqual(seen, ["home", "history", "account", "home"], "signing out shows no screen");
+});
+
+test("the page hands the router its callback and the info panel is redrawn from it", () => {
+  assert.match(app, /onChange: \(id\) => renderInfo\(id\)/);
+});
 
 // ------------------------------------------------------------------------------------------------ the list of screens
 
