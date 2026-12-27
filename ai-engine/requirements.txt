@@ -1,6 +1,6 @@
 # Runtime packages of the AI engine. Versions are pinned: these are the exact versions the tests were run with.
 numpy==2.5.5
-fastapi==0.168.0
+fastapi==0.168.4
 starlette==1.10.0
 pydantic==2.14.4
 pydantic_core==2.50.5
