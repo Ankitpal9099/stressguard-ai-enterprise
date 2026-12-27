@@ -261,7 +261,7 @@ export function seriesChange(points, { recentMs = 15 * 60 * 1000, minEach = 5, f
 }
 
 /** Bars for saved results [{stressIndex, level}] (oldest first). Only the last maxBars are drawn. The scale is always 0 to 100. */
-export function barGeometry(items, { w = 300, h = 132, pad = 6, labelH = 18, valueH = 16, maxBars = 14 } = {}) {
+export function barGeometry(items, { w = 260, h = 124, pad = 6, labelH = 20, valueH = 18, maxBars = 10 } = {}) {
   const list = (Array.isArray(items) ? items : []).slice(-maxBars);
   if (!list.length) return { w, h, bars: [], baseline: h - labelH };
   const slot = (w - 2 * pad) / list.length;

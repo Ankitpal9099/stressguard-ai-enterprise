@@ -2,6 +2,31 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - text size pass for the Home overview and the charts (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
+
+The owner asked to look at the font size. Measured first (real drawn size in headless Edge, live copy, phone width 390 px): body text is 16 px, but the numbers and dates in the new bars chart were **10.5 px**, the axis labels of the trend chart **11.3 px**, the "calmer than usual" labels and the badges and chips 12 px, and the new card captions, the menu labels and the table headings 13 px.
+
+### Changed
+
+- Card captions and the comparison line: 13 px to 14 px. Table headings of the history list: 13 px to 14 px. Labels under the difference bars: 12 px to 13 px.
+- Chart text is now sized in the picture's own units so that it is at least 12 px drawn even on a 320 px phone: bar numbers and dates 10 to 13, trend axis labels 10 to 14, gauge scale labels 11 to 13, gauge "out of 100" 12 to 13, ring caption 10 to 11.
+- The bars chart is narrower (260 units, at most 20 rem wide) and shows the **last 10** saved results instead of 14, so the bigger numbers do not touch (the page now asks for the newest 10).
+- Result of the change, measured in the same way on the four screens: the smallest text drawn is **12 px** (badges and chips only) at 320, 390 and 1440 px; everything else is 13 px or more, normal text 16 px.
+
+### Added
+
+- `web/test/typography.test.mjs` (4): nothing in `styles.css` below 12 px, only badges and chips as small as 12 px, floors for captions (14 px), table headings (14 px) and chart text (13 units), the page keeps the browser's base size. **313 web tests in total.** Break-it: 3 of 3 caught (bar numbers back to 10, captions back to 13, labels at 11).
+
+### Not done
+
+- Deployed live afterwards (web project only, deployment `stressguard-4c2zrwy7r`): 19 of 19 files byte-identical, worker cache still `v5` (the files changed, the list did not), installable, signed-out pages 8 of 8, the smallest text on the live sign-in page is 12 px (a badge) at 320, 390 and 1440 px, and the live stylesheet holds the new sizes. **The signed-in screens were not measured live after this deploy** (no account was made for it); they were measured on the local stack (16 of 16).
+- Badges and chips stay at 12 px (short upper-case labels); menu labels at 13 px.
+- No real phone, no screen reader; the owner's own phone settings (system font size) were not tried.
+
+### Checked (details in `documentation/TESTING.md` section 13f)
+
+- 313 of 313 web tests pass; headless Edge against the local stack 16 of 16 (the 12 earlier checks plus the font sizes at 320, 390 and 1440 px on all four screens).
+
 ## Unreleased - Home overview, phase U3 first part (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
 
 The owner showed a picture of the look wanted (dark cards, big numbers, ring charts, small charts inside cards). This part brings that look to the Home screen using only data the app really stores.
@@ -33,7 +58,7 @@ The owner showed a picture of the look wanted (dark cards, big numbers, ring cha
 
 - 309 of 309 web tests pass. Break-it check: 7 deliberate breaks of the overview code, all caught.
 - Headless Edge against the real local stack: 12 of 12 checks (see section 13), incl. both themes at six widths (contrast, 44 px controls, no sideways scroll).
-- Deployed live (web project only): 19 of 19 files byte-identical, headers right, worker cache `v5`, installable, signed-out pages 8 of 8. **The overview itself was not opened on the live copy** (it needs a signed-in person and no account was made there for this step).
+- Deployed live (web project only): 19 of 19 files byte-identical, headers right, worker cache `v5`, installable, signed-out pages 8 of 8. The overview itself was then opened on the live copy with one made-up person, who was erased again: 10 of 10 checks (`TESTING.md` 13e).
 
 ## Unreleased - app shell and navigation, phase U2 (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
 

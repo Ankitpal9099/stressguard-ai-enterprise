@@ -800,7 +800,7 @@ Faults the run found (both fixed, then the run repeated): the greeting kept the 
 
 ### 13c. NOT tested (do not assume)
 
-- The overview was **not** opened on the live copy: it needs a signed-in person and no account was made there for this step (see 13d).
+- (Opened on the live copy afterwards, see 13e.)
 - No real phone, no tablet, no iPhone, no screen reader; one headless Edge only.
 - Real band readings on the cards (the run used the SIMULATED demo data; the MEASURED and USER_ENTERED paths are covered by the unit tests only).
 - No Lighthouse or axe run (not downloaded).
@@ -808,7 +808,19 @@ Faults the run found (both fixed, then the run repeated): the greeting kept the 
 
 ### 13d. Deployed and checked live (2026-12-27, after the owner's "Push and go live"; web project only)
 
-Deployment `stressguard-k4eit04rg` at the usual address. Checked against the live address: **19 of 19 files byte-identical** to the local ones (sha256); one CSP header with `connect-src` the backend only; `bluetooth=(self)` in the permissions policy; `/sw.js` has its own policy; worker cache `stressguard-shell-v5` includes `js/dash.js`; installability check clean (no installability or manifest errors, worker controls the page); signed-out pages in both themes at six widths **8 of 8** (contrast, 44 px controls, no sideways scroll, theme button and stored word). Not done: no account on the live copy, so the signed-in overview was not seen there; the earlier live walk of the four screens (12f) did not include it either.
+Deployment `stressguard-k4eit04rg` at the usual address. Checked against the live address: **19 of 19 files byte-identical** to the local ones (sha256); one CSP header with `connect-src` the backend only; `bluetooth=(self)` in the permissions policy; `/sw.js` has its own policy; worker cache `stressguard-shell-v5` includes `js/dash.js`; installability check clean (no installability or manifest errors, worker controls the page); signed-out pages in both themes at six widths **8 of 8** (contrast, 44 px controls, no sideways scroll, theme button and stored word). At that moment no account had been made on the live copy; the overview was opened there afterwards, see 13e.
+
+### 13e. The overview opened on the live copy with one made-up person (2026-12-27, after the owner's "Yes, create it"): 10 of 10
+
+One made-up person (e-mail ending in `@example.test`, random password kept only in memory and a private scratch file, never printed), SIMULATED demo data only, limited to the two live addresses. A new person sees one "Nothing to show yet" card and a greeting with the name; after demo data the five signal cards with their lines, an empty ring, no bars; the newest heart rate drawn equals the newest one the live server holds; after one analysis the ring shows the same index as the big gauge and the newest saved result on the server; after a second analysis two bars; both themes at six widths (contrast, 44 px controls, no sideways scroll); then the person was **erased from the Account screen** (the overview and greeting emptied, the live server answered 401 to the old login). No script error or policy violation; only the two live addresses were contacted. Screenshots were looked at. Live leftovers: audit rows and one "Erased account" organisation (the log is kept on purpose). Not proven: real band values, real phone, tablet, iPhone, screen reader.
+
+The same run **measured the drawn text sizes** on all four screens at 390 and 1440 px (every visible text, SVG text scaled by its picture): smallest 10.5 px on the phone (bar numbers and dates), 11.3 px (trend axis labels), 12 px (scale labels under the difference bars, badges, chips), 13 px (card captions, menu labels, table headings), 16 px body. That is why 13f was done.
+
+### 13f. Text size pass (built and tested on this computer, then deployed live and pushed)
+
+`web/test/typography.test.mjs` (4 tests) reads `styles.css`: nothing below 12 px, only `.badge` and `.chip` as small as 12 px, captions and table headings 14 px, chart text 13 units or more, the page keeps the base size. Break-it 3 of 3 caught. Browser run on the local stack, now **16 of 16** (the 12 earlier checks plus the drawn text size on all four screens at 320, 390 and 1440 px): the smallest drawn text is **12 px** (badges and chips) everywhere, and everything under 14 px is a badge, chip, scale or chart label or menu label. 313 of 313 web tests pass. Not done: real phone, the system font size setting of a phone, screen reader.
+
+**Deployed and checked live (2026-12-27, after the owner's "Push and go live"; web project only):** deployment `stressguard-4c2zrwy7r`. **19 of 19 files byte-identical** to the local ones (sha256), one CSP header with `connect-src` the backend only, `bluetooth=(self)`, worker cache `stressguard-shell-v5`, installability clean, signed-out pages in both themes at six widths **8 of 8**. The drawn text size of the live sign-in page was measured at 320, 390 and 1440 px: smallest 12 px (one badge). The live `styles.css` was read and holds the new rules (bar numbers 13 units, captions 0.875rem, trend axis 14 units, gauge caption 13 units, bars chart at most 20 rem). **Not done:** no account was made on the live copy for this step, so the signed-in screens were not measured live after the deploy; the same code gave 12 px as the smallest text on all four screens on the local stack.
 
 ## 12. App shell and navigation, phase U2 (run 2026-12-27; built and tested on this computer, then deployed live and pushed)
 

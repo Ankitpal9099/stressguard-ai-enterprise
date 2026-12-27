@@ -12,7 +12,7 @@ import {
   levelInfo, ringGeometry, seriesChange, seriesPoints, sparkGeometry, spanWords,
 } from "./format.js";
 
-const MAX_BARS = 14;
+const MAX_BARS = 10;
 const MIN = 60 * 1000;
 export const CHART_WINDOW_MS = 3 * 60 * MIN; // a signal card draws the newest 3 hours of what is stored ...
 export const MIN_CHART_POINTS = 8; // ... unless that leaves too few points to draw a line; then it draws everything that was loaded

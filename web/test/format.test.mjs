@@ -216,7 +216,7 @@ test("seriesChange: plain averages of the newest 15 minutes against the summarie
 test("barGeometry: bars start at 0, the scale is 0 to 100, only the newest are drawn", () => {
   const items = Array.from({ length: 20 }, (_, i) => ({ stressIndex: i * 5, level: "LOW", createdAt: "2026-12-27T10:00:00Z" }));
   const g = barGeometry(items);
-  assert.equal(g.bars.length, 14, "at most 14 bars");
+  assert.equal(g.bars.length, 10, "at most 10 bars");
   assert.equal(g.bars[g.bars.length - 1].value, 95, "the newest is kept");
   for (const b of g.bars) assert.ok(b.y + b.h <= g.baseline + 0.01 && b.y >= 0, "inside the chart");
   assert.ok(g.bars[1].h > g.bars[0].h, "a higher index is a taller bar");

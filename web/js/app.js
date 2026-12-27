@@ -209,7 +209,7 @@ async function loadSeries() {
 /** The newest saved results, for the ring and the bars of the overview (the API sends them newest first). */
 async function loadRecent() {
   try {
-    const page = await api.predictions({ page: 0, size: 14 });
+    const page = await api.predictions({ page: 0, size: 10 });
     state.dash.results = page.items.slice().reverse();
     state.dash.errRecent = null;
   } catch (e) {
