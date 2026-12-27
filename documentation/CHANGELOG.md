@@ -2,7 +2,7 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
-## Unreleased - right-hand info panel and notification centre (2026-12-27; built and tested on this computer, NOT pushed, NOT deployed)
+## Unreleased - right-hand info panel and notification centre (2026-12-27; built and tested on this computer, pushed as `f62a9f6`, then deployed live and checked there, see `TESTING.md` 13i)
 
 The owner asked to finish the eight features that were listed as "not built yet". Two of them can be built honestly from real data and are in this change. The other six need a decision, an account, a device or data that only the owner can give; they are listed at the end of this entry, not faked.
 
@@ -24,7 +24,7 @@ The owner asked to finish the eight features that were listed as "not built yet"
 
 ### Not tested
 
-- Band events (connected, lost, session ended), the "not enough data" entry, and the data-file download entry were **not** exercised in a browser (no band, and a download writes to the Downloads folder); they are code paths only. No real phone, tablet, iPhone or screen reader. Not pushed, not deployed.
+- Band events (connected, lost, session ended), the "not enough data" entry, and the data-file download entry were **not** exercised in a browser (no band, and a download writes to the Downloads folder); they are code paths only. No real phone, tablet, iPhone or screen reader. Pushed and deployed afterwards (the owner said "Commit and push", then "Yes, go live"); the live run in `TESTING.md` 13i covers the info panel and the bell on the live copy, but still not the band entries.
 
 ### Still NOT built (six of the eight; each needs something from the owner, see `documentation/audit/X_ROADMAP.md`)
 
