@@ -668,7 +668,7 @@ Before Phase 1: backend 256, web 168. **28 new backend tests:** `AccountDataTest
 
 **NOT tested or NOT done (do not assume it works):**
 
-- **CI ran once, and is only partly proven** (see 10b): three of four jobs were green; the web job failed on its test command; the fix is local and has **not** been re-run on GitHub.
+- **CI: first run 3 of 4 green; second run (after the command fix) all 4 green** (see 10b). That is two runs on one branch on GitHub's machines, not a long record; Java and web packages are still not scanned for known vulnerabilities.
 - **No break-it-on-purpose (mutation) check was done for Phase 1**, unlike sections 7c, 8c and 9h. The tests were not shown to turn red when the protections are removed, apart from the ones that failed on their own while the code was built.
 - **Deployment (done 2026-12-27, see 10b).** The live backend and page now run the Phase 1 code (the engine was not changed, so it was not redeployed). `V8` ran on the live Neon database as part of the start-up (the application only starts when all migrations apply, and the live API now lists the new endpoints), and an erasure and a download were then run on the live copy with a made-up person (10c).
 - **Behind Vercel.** The number of proxies for `STRESSGUARD_TRUSTED_PROXY_HOPS` on Vercel was not verified, so the setting is off by default.
@@ -691,7 +691,9 @@ Before Phase 1: backend 256, web 168. **28 new backend tests:** `AccountDataTest
 | Backend (Java 21, real PostgreSQL in Docker) | **passed: 284 tests, 0 failures, 0 errors, 0 skipped, 1 min 29 s** |
 | Web screen (Node 24) | **FAILED before running a single test**: `node --test test/` made Node 24 look for a module named `test`; it does not accept a folder name there (Node on this PC, version 26, does). This is a mistake in the command, not a failing test |
 
-Fix (local, **not yet pushed or re-run on GitHub**): `node --test "test/*.test.mjs"` in `ci.yml`, `web/package.json`, the READMEs. Run on this PC the new command passes 183 of 183. It is not proven on Node 24 until CI runs it.
+Fix: `node --test "test/*.test.mjs"` in `ci.yml`, `web/package.json`, the READMEs (commit `664b519`). **Second CI run (id 52081354555): all four jobs green** - secret scan, AI engine, backend (284 tests, 0 failures) and web screen (**183 of 183 on Node 24.24.0**, 0 failed, 0 skipped). So the failure was the command, as suspected.
+
+**Open side effect:** three Dependabot pull requests (engine packages `fastapi`, `uvicorn`, `starlette`; numbers 1 to 3) were opened from the old commit. Their web job still shows red because their branch has the old command, not because of their change. They were **not** merged or rebased, and the engine tests were not run with those versions.
 
 **Live deployment (by hand with the Vercel CLI):** backend deployment `stressguard-4q3j15epm`, web deployment `stressguard-fxc0jtqib`. The engine was not changed and was not redeployed.
 

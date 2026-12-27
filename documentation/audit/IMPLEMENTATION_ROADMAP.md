@@ -64,7 +64,7 @@ Phases 5 and 6 can move earlier if you want to show screens sooner; they do not 
 | Switch for the API description | Done (`STRESSGUARD_API_DOCS_ENABLED`); **live setting not changed: the live description is still public** |
 | Trusted client address behind a proxy | Done (`STRESSGUARD_TRUSTED_PROXY_HOPS`, default 0); correct value for the live host **not verified** |
 | Per-person rate limits | Done (in memory, per instance) |
-| CI pipeline | Ran once: secret scan, engine (clean package audit) and backend (284 tests) green; web job failed on its test command (fix local, not re-run). Java and web packages not scanned |
+| CI pipeline | Ran twice. First run: web job failed on its test command. After the fix (`664b519`): **all four jobs green** (backend 284 tests, web 183 on Node 24, engine with clean package audit, secret scan). Java and web packages not scanned; 3 Dependabot pull requests wait (not merged) |
 | Seven empty folders | Removed |
 | Web screens "Download my data" / "Delete my account" | Done; browser run 32 of 32 checks on a local stack |
 | Tests | Backend 284 (was 256), web 183 (was 168), engine 70 (unchanged); all run and passing on 2026-12-27 |
