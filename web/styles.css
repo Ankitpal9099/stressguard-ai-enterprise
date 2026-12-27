@@ -410,6 +410,57 @@ details.more p, details.more ul { margin: var(--s-2) 0 0; }
 .mini { border: 1px solid var(--divider); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); background: var(--surface-2); }
 .mini h4 { margin: 0 0 var(--s-1); font-size: 1rem; }
 .mini p { margin: 0; font-size: 0.9375rem; color: var(--text-2); }
+
+/* The overview at the top of Home (phase U3). Cards sit in a grid whose columns depend on the width of the overview itself,
+   not of the window (the side menu takes a different share at each width). Every picture has its numbers in words next to it,
+   so the colour of a ring or a bar is never the only carrier of the value. Rules after the base rules: order matters. */
+#dash { container-type: inline-size; margin-bottom: var(--s-6); }
+#dash > h2 { margin: 0 0 var(--s-4); }
+.eyebrow { margin: 0 0 var(--s-1); font-size: 0.875rem; font-weight: 600; color: var(--text-2); }
+.dash-grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
+.dash-basis { margin: var(--s-4) 0 var(--s-3); font-size: 0.875rem; color: var(--text-2); }
+.tile { background: var(--surface); border: 1px solid var(--divider); border-radius: var(--r-lg); padding: var(--s-4) var(--s-5); box-shadow: var(--shadow); min-width: 0; }
+.tile-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-3); }
+.tile-head h3, .tile-empty > h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--text-2); }
+.tile-empty > h3 { margin-bottom: var(--s-2); }
+.tile-wide { grid-column: 1 / -1; }
+.tile-value { display: flex; align-items: baseline; gap: var(--s-1); margin: 0 0 var(--s-2); }
+.tile-num { font-size: 2rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tile-unit { font-size: 0.875rem; font-weight: 600; color: var(--text-2); }
+.tile-foot, .tile-compare { margin: var(--s-2) 0 0; font-size: 0.8125rem; line-height: 1.45; color: var(--text-2); }
+.tile-compare strong { color: var(--text); }
+.tile-level { margin: var(--s-2) 0 0; font-size: 1.125rem; font-weight: 700; text-align: center; }
+.tile-ring .tile-foot { text-align: center; }
+.tone-low { color: var(--ok-text); }
+.tone-moderate { color: var(--warn-text); }
+.tone-high { color: var(--err-text); }
+.tone-none { color: var(--text-2); }
+.ring { display: block; width: 100%; max-width: 11rem; height: auto; margin: 0 auto; }
+.ring-track { stroke: var(--divider); stroke-width: 10; }
+.ring-fill { stroke-width: 10; stroke-linecap: round; }
+.ring-low { stroke: var(--ok); }
+.ring-moderate { stroke: var(--warn); }
+.ring-high { stroke: var(--err); }
+.ring-none { stroke: var(--text-2); }
+.ring-num { font: 700 30px var(--font); fill: var(--text); font-variant-numeric: tabular-nums; }
+.ring-sub { font: 600 10px var(--font); fill: var(--text-2); }
+.bars { display: block; width: 100%; max-width: 26rem; height: auto; margin: 0 auto; }
+.bars-base { stroke: var(--divider); stroke-width: 1; }
+.bar-low { fill: var(--ok); }
+.bar-moderate { fill: var(--warn); }
+.bar-high { fill: var(--err); }
+.bar-none { fill: var(--text-2); }
+.bar-val { font: 600 10px var(--font); fill: var(--text); font-variant-numeric: tabular-nums; }
+.bar-day { font: 500 10px var(--font); fill: var(--text-2); }
+.spark { display: block; width: 100%; height: auto; }
+.spark-area { fill: var(--accent-soft); stroke: none; }
+.spark-line { stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+@container (min-width: 36rem) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 62rem) {
+  .dash-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile-bars { grid-column: span 2; }
+}
 .disclaimer { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: var(--s-3) var(--s-4); border-radius: 0 var(--r-md) var(--r-md) 0; font-size: 0.9375rem; margin-top: var(--s-5); }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-4); margin: var(--s-2) 0 0; font-size: 0.875rem; }
 .kv dt { color: var(--text-2); }

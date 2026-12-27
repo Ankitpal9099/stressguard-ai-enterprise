@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
 import { formatBytes } from "./format.js";
+import { dashView, greeting } from "./dash.js";
 import { initThemeButton } from "./theme.js";
 import { createRouter, initNavToggle, ROUTES } from "./nav.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
@@ -46,7 +47,13 @@ const state = {
   band: { phase: "idle", detail: null, message: null, ack: false },
   account: { exporting: false, exportMessage: null, eraseOpen: false },
   steps: { consent: "todo", data: "locked", analyse: "locked" }, // the same words the three chips show; the Home screen's path reads them
+  dash: freshDash(), // what the overview on the Home screen draws: stored summaries of the chosen basis, saved results
 };
+
+/** items: stored summaries (newest first) of `basis`; results: saved results (oldest first); null while loading. */
+function freshDash() {
+  return { items: null, basis: null, results: null, errSeries: null, errRecent: null };
+}
 
 let router = null; // the screen switcher (js/nav.js), made in start()
 
@@ -89,6 +96,9 @@ async function checkServer() {
 function showSignedOut(message) {
   teardownBand();
   Object.assign(state, { user: null, consents: null, history: null, historyPage: 0, hasResult: false, progress: null, dataMessage: null, historyMessage: null });
+  state.dash = freshDash();
+  replace($("dash-body"));
+  $("dash-greet").textContent = ""; // the name of the last person must not stay in the page
   state.counts = { SIMULATED: null, MEASURED: null, USER_ENTERED: null };
   state.newest = {};
   state.account = { exporting: false, exportMessage: null, eraseOpen: false };
@@ -128,6 +138,8 @@ async function enterApp(user) {
   $("who-name").textContent = user.displayName || user.email;
   replace($("result-body"), emptyResult());
   replace($("path-body"), waiting("Loading your page..."), skeleton());
+  state.dash = freshDash();
+  renderDash();
   replace($("consent-body"), waiting("Loading your page..."), skeleton());
   replace($("data-body"), "");
   replace($("band-body"), "");
@@ -164,6 +176,7 @@ async function loadCounts() {
     return;
   }
   renderSteps();
+  await loadSeries();
 }
 
 async function loadHistory(page) {
@@ -175,6 +188,50 @@ async function loadHistory(page) {
     return;
   }
   renderHistory();
+  if (page === 0) await loadRecent();
+}
+
+/** The newest stored summaries of the chosen basis, for the signal cards of the overview. */
+async function loadSeries() {
+  const basis = state.basis;
+  try {
+    const page = await api.summaries({ source: basis, size: 100 });
+    if (basis !== state.basis) return; // a newer choice is loading and will draw
+    state.dash.items = page.items;
+    state.dash.basis = basis;
+    state.dash.errSeries = null;
+  } catch (e) {
+    state.dash.errSeries = errorBox(e);
+  }
+  renderDash();
+}
+
+/** The newest saved results, for the ring and the bars of the overview (the API sends them newest first). */
+async function loadRecent() {
+  try {
+    const page = await api.predictions({ page: 0, size: 14 });
+    state.dash.results = page.items.slice().reverse();
+    state.dash.errRecent = null;
+  } catch (e) {
+    state.dash.errRecent = errorBox(e);
+  }
+  renderDash();
+}
+
+function renderDash() {
+  const d = state.dash;
+  $("dash-greet").textContent = state.user ? greeting(state.user.displayName || "") : "";
+  const failed = d.errSeries || d.errRecent;
+  if (failed) {
+    replace($("dash-body"), failed);
+    return;
+  }
+  if (d.items === null || d.results === null) {
+    replace($("dash-body"), waiting("Loading your overview..."), skeleton());
+    return;
+  }
+  const total = (state.counts.SIMULATED || 0) + (state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0);
+  replace($("dash-body"), dashView({ results: d.results, items: d.items, basis: d.basis || state.basis, total }));
 }
 
 // ------------------------------------------------------------------------------------------------ rendering the steps
@@ -215,10 +272,11 @@ function renderSteps() {
 
   replace($("analyse-body"), analyseView({
     counts: state.counts, canRun: c.storing && c.analysing && total > 0, basis: state.basis, busy: state.busy.analyse,
-    onBasis: (b) => { state.basis = b; }, onRun: runAnalysis,
+    onBasis: (b) => { state.basis = b; loadSeries(); }, onRun: runAnalysis,
   }));
   setStep("step-analyse", "analyse-chip", !(c.storing && c.analysing && total > 0) ? "locked" : state.hasResult || (state.history && state.history.totalItems > 0) ? "done" : "todo");
   renderPath(total);
+  renderDash();
 }
 
 /** The Home screen's path: the three steps with their real status and a link to the screen where each is done. */

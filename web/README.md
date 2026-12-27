@@ -43,6 +43,12 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 * **Start-up splash:** only while a stored session is restored; its two lines show the real server and session answers (no fake progress).
 * **Result layout** follows the width of the result card (container queries), because the side menu takes room from it.
 
+## Home overview (U3, first part; deployed 2026-12-27)
+
+* A greeting, a **ring** for the latest saved result, **bars** for the last saved results (from two) and **five signal cards** (heart rate, HRV, breathing, skin temperature, skin conductance) at the top of Home.
+* Everything is drawn from the person's own stored summaries and saved results: a value that was never stored is not drawn, a gap in the data is a gap in the line, nothing is smoothed or guessed, every picture has its numbers in words, every card shows its basis (SIMULATED, MEASURED or USER_ENTERED), and the signal cards follow the data choice in Analyse (the two kinds are never mixed).
+* Not built (no data or feature behind them): mood or sleep charts, recovery, activity, voice or chat, camera scan, a connected-device card.
+
 ## Security choices (and their limits)
 
 * The page may only talk to one address: the backend in `config.js`. The address is **not** read from the page address, so a link cannot point the page at another server.
@@ -69,6 +75,7 @@ web/
 ├── js/
 │   ├── app.js        state, sign-in, the path, the four screens, saved results
 │   ├── nav.js        the four screens: address fragment, router, menu width (no library)
+│   ├── dash.js       the Home overview: ring, bars and signal cards with line charts (drawn from stored data only)
 │   ├── api.js        the backend client (tokens, renewal, timeouts, error shape)
 │   ├── views.js      what is drawn (dial, bars, chart, cards, table)
 │   ├── format.js     numbers, dates, dial and chart geometry
@@ -104,7 +111,7 @@ cd web
 node --test "test/*.test.mjs"
 ```
 
-290 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+309 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation, 290 before the Home overview; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

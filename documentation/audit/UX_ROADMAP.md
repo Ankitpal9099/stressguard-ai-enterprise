@@ -25,13 +25,13 @@ Date: 2026-12-27. Written after `UX_AUDIT.md`. A plan, not a promise: nothing he
 
 ### U0. Decisions and the palette test (S)
 
-**Status (2026-12-27, pushed, not deployed): done for the palette test; decisions UX-D1 to UX-D6 still unanswered, so the recommended defaults were used** (plain JavaScript, system fonts, no unused navigation). The test is `web/test/contrast.test.mjs` (111 checks, both themes).
+**Status (2026-12-27, pushed and deployed): done for the palette test; decisions UX-D1 to UX-D6 still unanswered, so the recommended defaults were used** (plain JavaScript, system fonts, no unused navigation). The test is `web/test/contrast.test.mjs` (111 checks, both themes).
 
 Settle UX-D1 to UX-D6. Turn the colour script from `UX_AUDIT.md` section 3 into a test that reads both themes. **Done when:** the decisions are written into this file; the test runs and reports real ratios.
 
 ### U1. Design system and themes (M)
 
-**Status (2026-12-27, pushed, not deployed): mostly done.** Built and tested: tokens, dark palette as asked in the fifth prompt, a measured light palette, the Auto / Dark / Light button, buttons, cards, fields, badges, skeleton, empty, progress, dialog, focus ring, reduced motion, forced colours, 44 px controls. **Not built yet:** toast, bottom sheet and tab bar (they arrive with the screens that use them, phase U2 onwards). Browser-checked at six widths in both themes in one headless Edge; **no real phone, no iPhone, no tablet, no screen reader was used.**
+**Status (2026-12-27, pushed and deployed): mostly done.** Built and tested: tokens, dark palette as asked in the fifth prompt, a measured light palette, the Auto / Dark / Light button, buttons, cards, fields, badges, skeleton, empty, progress, dialog, focus ring, reduced motion, forced colours, 44 px controls. **Not built yet:** toast, bottom sheet and tab bar (they arrive with the screens that use them, phase U2 onwards). Browser-checked at six widths in both themes in one headless Edge; **no real phone, no iPhone, no tablet, no screen reader was used.**
 
 - Design tokens in CSS: colours (the requested dark palette; a light palette designed and measured), spacing, radius, type scale (system fonts), shadows, motion durations. Dark by default for new users unless the phone asks for light (`prefers-color-scheme`); a theme setting stored on the phone only.
 - Components: card, button (dark text on bright fills), chip with word and shape for each status, ring, mini chart (SVG), skeleton, toast, bottom sheet (`<dialog>`), tab bar, empty state, error state.
@@ -42,13 +42,15 @@ Settle UX-D1 to UX-D6. Turn the colour script from `UX_AUDIT.md` section 3 into 
 
 ### U2. App shell and navigation (M)
 
-**Status (2026-12-27, pushed and deployed): done for the four screens that exist today.** Built: four screens (Home, Devices and data, History, Privacy and account), menu (bottom bar on phones, side menu from 720 px with a collapse button), router by address fragment, honest start-up splash, screen fade (off under reduced motion), "Your path" card, focus and title handling. **Not built, on purpose (UX-D2):** right-hand info panel, toast, bottom sheet, a fifth item (Scan, AI chat, Baseline have no feature yet). 290 unit tests, 40 of 40 browser checks (headless Edge, both themes, six widths), older checks re-run; details in `TESTING.md` section 12. **No real phone, iPhone, tablet or screen reader was used; the signed-in screens were not opened on the live copy.**
+**Status (2026-12-27, pushed and deployed): done for the four screens that exist today.** Built: four screens (Home, Devices and data, History, Privacy and account), menu (bottom bar on phones, side menu from 720 px with a collapse button), router by address fragment, honest start-up splash, screen fade (off under reduced motion), "Your path" card, focus and title handling. **Not built, on purpose (UX-D2):** right-hand info panel, toast, bottom sheet, a fifth item (Scan, AI chat, Baseline have no feature yet). 290 unit tests, 40 of 40 browser checks (headless Edge, both themes, six widths), older checks re-run; details in `TESTING.md` section 12. **No real phone, iPhone, tablet or screen reader was used; the signed-in screens were run live once with a made-up person (45 of 45 checks).**
 
 - Bottom navigation (UX-D2), router by address fragment, state kept between screens, page transitions (cross-fade, off under reduced motion), honest splash (progress = real steps: server check, session restore), the old flow moved into screens without losing any feature.
 - **Tests:** every destination reachable by keyboard; back button works; service worker file list updated and tested (`pwa.test.mjs`); sign-out clears state.
 - **Done when:** a browser run walks every destination and finds no console error and no dead button.
 
 ### U3. Home dashboard (M)
+
+**Status (2026-12-27, first part pushed and deployed; the overview itself not yet opened on the live copy):** an "Overview" at the top of Home: ring for the latest saved result, bars for the last saved results, five signal cards (heart rate, HRV, breathing, skin temperature, skin conductance) with newest value, a line chart of the newest 3 hours and a plain comparison in words (no arrows). Empty state for a new person. **Not built:** data quality score inside the ring, connected-device card, timeline preview, weekly trend from daily summaries, live values from the band on the cards (the cards read stored summaries). Recovery and activity stay out (no data). See `documentation/TESTING.md` section 13.
 
 - Ring: shows the index only when the engine says there is enough data; otherwise "Not enough data yet" and what is missing (this wording already exists in the engine's answer). Inside: latest heart rate with time and source, status word, data quality (the stored quality score).
 - Cards: **Heart rate** and **HRV** (stored or live), each with unit, trend arrow (computed from stored values, labelled), a mini chart from the real series, time, source, basis. **Recovery** and **Activity** are left out (no data). A "Trend of your index" card uses the saved analyses.

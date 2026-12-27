@@ -735,7 +735,7 @@ Checked on the live copies afterwards (no account was created):
 - It leaves on the live copy: its audit rows (append-only, no health values, no e-mail) and one organisation row named `Erased account` (suspended). This is by design and is the first such leftover on the live database.
 - The cold-start 503 on the page itself, and the three older made-up demo people, were not tested or touched.
 
-## 11. Design system and two themes (run 2026-12-27; committed and pushed afterwards, not deployed)
+## 11. Design system and two themes (run 2026-12-27; committed and pushed afterwards, deployed live the same day)
 
 Phases U0 and U1 of `documentation/audit/UX_ROADMAP.md`, built after the fifth master prompt (new palette, dark first, light theme, design system). The backend, the engine and the API were not touched.
 
@@ -778,6 +778,38 @@ Deployment `stressguard-g3v1gru4e` at the usual address. Checks run against the 
 
 Run 52090702752: engine, secret scan and web jobs passed (the web job ran 265 tests on Node 24); the **backend job failed: 283 of 284**, `TokenAttackTest.aTamperedSignatureIsRefused` answered 200 instead of 401. Cause: the test helper changed only the last character of the signature. An HS256 signature is 32 bytes (256 bits) written as 43 base64url characters (258 bits), so the last character has 2 unused bits; if the original last character is A, B, C or D (1 in 16) the replacement leaves the decoded signature identical and the server correctly accepts what is, in effect, the same token. It passed in earlier runs by luck. No backend code changed in this push, and the test is about the app refusing forged tokens, which it does. **Fix (committed and pushed afterwards as `828b7d7`; its CI run 52091825924 passed all four jobs):** the helper changes the first character; new `TokenForgeTest` checks 2,000 random signatures. Proven both ways: with the old helper the new test fails (first at signature 1, a signature ending in `A`); with the new helper it passes. Full backend run: **285 tests, 0 failures** on a real PostgreSQL. One green run alone would prove little against a 1-in-16 flaw; the unit test is the real proof.
 
+## 13. Home overview, phase U3 first part (run 2026-12-27; built and tested on this computer, then deployed live and pushed)
+
+Ring, bars and five signal cards at the top of Home (`web/js/dash.js`, maths in `web/js/format.js`). The backend, the engine and the API were not touched.
+
+### 13a. Unit tests: 309 pass, 0 fail (`cd web; node --test "test/*.test.mjs"`)
+
+| File | Tests | What it checks |
+|---|--:|---|
+| `dash.test.mjs` (new) | 11 | runs the card code in a tiny fake page: nothing stored gives one honest card and no picture; data of another kind is named, not mixed; a signal that was never stored draws no line and no number; a stored signal shows the newest value, the words for its picture, its basis and a comparison only when it can be made; a gap in the data is a gap in the line; the ring and bars carry the saved results as stored; bars need two results; every picture has `role="img"` and an `aria-label`; the 3-hour window and its fallback; the greeting |
+| `format.test.mjs` | 18 (was 10) | ring share and clamping, series points (missing value skipped, zero kept, window), line geometry (gap broken, stays in the box, one point, flat series), the gap rule following the data's spacing, change (up, down, flat, too few), bars, `spanWords`, dates, greeting, signal list |
+| `pwa.test.mjs`, `theme.test.mjs` | 14, 11 | 19-file cache `stressguard-shell-v5` (v4 is deleted at activation); five loading placeholders in `app.js` |
+
+**Break-it check, 7 of 7 caught** (file restored after each break and the suite re-run clean): a missing value read as 0, gaps never broken, the line losing its `aria-label`, the ring drawing a fill with no result, bars from one result, the 3-hour window dropped, the "about the same" band removed. (A first version of the checking script misread the test output and reported every break as missed, so it was rewritten to use the exit code before the result was trusted.)
+
+### 13b. Browser run against the real local stack (headless Edge, one browser, one made-up person on a throw-away database): 12 of 12
+
+New person: one "Nothing to show yet" card, no pictures, link to Devices and data; the greeting names the person. After demo data (before any analysis): five signal cards, empty ring (a dash, no fill), no bars. The newest heart rate drawn equals the newest the server holds; the lowest and highest in the words of the heart-rate line equal those of the same 3-hour window read from the server. After one analysis the ring shows the same index as the big gauge and the newest saved result on the server (rounded). With two saved results the bars appear, one per result. Both themes at six widths (320 to 1440 px): contrast of every drawn text, 44 px controls, no sideways scroll. After "Delete all my saved results" the ring is empty again, the bars are gone, the signal cards stay. Signing out empties the overview and the greeting. No script error, policy violation or failed file. The installability check is clean with the 19-file cache.
+
+Faults the run found (both fixed, then the run repeated): the greeting kept the last person's name in the hidden page after sign-out; the first chart drew 20 hours of empty time (see the changelog). Two failures of the first run were mistakes of the script, not of the page (the script compared with all 100 summaries while the card draws the newest 3 hours).
+
+### 13c. NOT tested (do not assume)
+
+- The overview was **not** opened on the live copy: it needs a signed-in person and no account was made there for this step (see 13d).
+- No real phone, no tablet, no iPhone, no screen reader; one headless Edge only.
+- Real band readings on the cards (the run used the SIMULATED demo data; the MEASURED and USER_ENTERED paths are covered by the unit tests only).
+- No Lighthouse or axe run (not downloaded).
+- The look was compared with the owner's picture by eye only; it is a similar style (dark cards, ring, small charts), not a copy, and the picture's mood, sleep and voice screens have no data behind them.
+
+### 13d. Deployed and checked live (2026-12-27, after the owner's "Push and go live"; web project only)
+
+Deployment `stressguard-k4eit04rg` at the usual address. Checked against the live address: **19 of 19 files byte-identical** to the local ones (sha256); one CSP header with `connect-src` the backend only; `bluetooth=(self)` in the permissions policy; `/sw.js` has its own policy; worker cache `stressguard-shell-v5` includes `js/dash.js`; installability check clean (no installability or manifest errors, worker controls the page); signed-out pages in both themes at six widths **8 of 8** (contrast, 44 px controls, no sideways scroll, theme button and stored word). Not done: no account on the live copy, so the signed-in overview was not seen there; the earlier live walk of the four screens (12f) did not include it either.
+
 ## 12. App shell and navigation, phase U2 (run 2026-12-27; built and tested on this computer, then deployed live and pushed)
 
 Phase U2 of `documentation/audit/UX_ROADMAP.md`: four screens and a menu (decision UX-D2: only screens that work today). The backend, the engine and the API were not touched.
@@ -814,11 +846,17 @@ Script kept outside the repository. **40 of 40 checks passed** on four full runs
 - A real phone, a tablet, an iPhone, a foldable. Only one headless Edge and the browser's size emulation were used.
 - A screen reader, voice control or a full keyboard-only walk by a person. Keyboard use was driven by script (Enter on a menu link, the first Tab stop, the focus after a screen change).
 - Lighthouse and axe (downloads, need a yes).
-- The signed-in screens on the live copy (see 12e).
+- A real phone, tablet, iPhone, screen reader, Lighthouse or axe on the live copy (the signed-in screens were run live in headless Edge, see 12f).
 - Not built, so not tested: right-hand info panel, toast, bottom sheet, a fifth menu item (Scan, AI chat, Baseline have no feature behind them yet).
 
 ### 12e. Deployed and checked live (2026-12-27, after the owner's yes; web project only)
 
 Deployment `stressguard-th9tnhfac` at the usual address. Checks run against the live address: **18 of 18 files byte-identical** to the local ones (sha256); one `Content-Security-Policy` header with `connect-src` the backend only; `Permissions-Policy` with `bluetooth=(self)`; `/sw.js` has its own policy and the cache name `stressguard-shell-v4`; installability check: no installability errors, no manifest errors, worker active and controlling the page, `js/nav.js` in the stored files; headless Edge on the signed-out pages (`design_live`, limited to the live web address): **8 of 8** (both themes, six widths, contrast, 44 px controls, no sideways scroll, theme button, no flash on reload, no script error or policy violation).
 
-**Not done live:** no account was made on the live copy, so the four signed-in screens and the menu were **not** opened there. Their behaviour is proven only on the local stack (12b). Backend and engine were not redeployed.
+**Backend and engine were not redeployed.** The signed-in screens were exercised live afterwards, see 12f.
+
+### 12f. The signed-in screens run on the live copy with one made-up person (2026-12-27, after the owner's "Yes, create it")
+
+Script kept outside the repository, limited to the two live addresses. One made-up person (e-mail ending in `@example.test`, random password kept only in memory and a private scratch file, never printed), SIMULATED demo data only. **45 of 45 checks passed** on the first run: the same walk as the local run (12b) on the live copy (sign up lands on Home, every menu link by click and Enter, back and forward, unknown address, skip link, consents on the Account screen, 1,065 SIMULATED summaries on Devices with the "Go to Home to analyse" link, analysis on Home with a SIMULATED result, History list, "View" back on Home, delete dialog, both themes on all four screens at six widths, phone bottom bar, tablet and wide side menu with the collapse button, reload on `#/devices` with the splash, reduced motion, sign out and in), then **the person was erased from the Account screen** (a wrong password was refused first; the correct one signed the person out, removed the menu and the screen from the address) and the live server then answered 401 to the old login. The browser talked to the two live addresses only and reported no script error or policy violation (503 answers during the server's cold start were allowed for). Screenshots were looked at (home dark 1440, history light 390): nothing wrong seen.
+
+Live leftovers of this check: the audit-log rows of that person and one "Erased account" organisation (the log is kept on purpose, see `SECURITY.md`). **Not proven:** no direct look into the Neon database; one headless Edge; simulated data only; no real phone.

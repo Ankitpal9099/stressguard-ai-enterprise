@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   arcPath, basisInfo, clamp, divergingBar, formatDateTime, formatDay, formatDayShort, formatIndex, formatPercent, formatSigned, formatValue,
   gaugeGeometry, GAUGE, indexToAngle, levelInfo, metricLabel, polar, trendGeometry, trendWords,
+  barGeometry, DASH_SIGNALS, formatDateShort, greetingWord, ringGeometry, seriesChange, seriesPoints, sparkGeometry, spanWords,
 } from "../js/format.js";
 
 test("levels have a label, a tone and plain words; unknown levels are not made up", () => {
@@ -112,4 +113,135 @@ test("trend words say what the numbers say", () => {
   assert.match(trendWords("FALLING", -1.17), /falling .*1\.2 points a day/);
   assert.match(trendWords("STABLE", 0), /same/);
   assert.match(trendWords(null, null), /no direction/);
+});
+
+// ------------------------------------------------------------------------------------------------ the Home overview (U3)
+
+const MIN = 60 * 1000;
+const T0 = Date.parse("2026-12-27T10:00:00Z");
+/** n summaries one minute apart, newest first (as the API sends them); hr gives the value of minute i (0 = oldest). */
+const minutes = (n, hr = (i) => 60 + i) => Array.from({ length: n }, (_, k) => {
+  const i = n - 1 - k;
+  return { recordedAt: new Date(T0 + i * MIN).toISOString(), heartRateBpm: hr(i), hrvRmssdMs: null };
+});
+
+test("ring: the filled part is the share of the circle, clamped to 0 to 100", () => {
+  const g = ringGeometry(25, 50);
+  assert.equal(g.value, 25);
+  assert.ok(Math.abs(g.filled - g.circumference / 4) < 0.02);
+  assert.ok(Math.abs(g.filled + g.rest - g.circumference) < 0.02);
+  assert.equal(ringGeometry(250).value, 100);
+  assert.equal(ringGeometry(-5).value, 0);
+  assert.equal(ringGeometry(NaN).filled, 0, "no number draws no fill");
+  assert.equal(ringGeometry(undefined).filled, 0);
+});
+
+test("seriesPoints: oldest first, a missing value is skipped and never replaced, a window keeps only the newest part", () => {
+  const items = minutes(10);
+  items[3].heartRateBpm = null; // one summary without a heart rate
+  items[4].heartRateBpm = undefined;
+  const pts = seriesPoints(items, "heartRateBpm");
+  assert.equal(pts.length, 8, "two summaries had no value and are left out");
+  assert.ok(pts.every((p, i) => i === 0 || p.t > pts[i - 1].t), "oldest first");
+  assert.equal(seriesPoints(items, "hrvRmssdMs").length, 0, "a signal that was never stored gives no points");
+  assert.equal(seriesPoints(items, "heartRateBpm", 3 * MIN).length, 3, "the newest 3 minutes hold minutes 9, 8, 7 and 6; minute 6 has no value and is not invented");
+  assert.equal(seriesPoints(items, "heartRateBpm", 5 * MIN).length, 4, "minutes 9 to 4: minutes 6 and 5 have no value, so 9, 8, 7 and 4 are kept");
+  assert.deepEqual(seriesPoints(null, "heartRateBpm"), []);
+  assert.deepEqual(seriesPoints([null, { recordedAt: "nonsense", heartRateBpm: 70 }, { recordedAt: new Date(T0).toISOString(), heartRateBpm: "abc" }], "heartRateBpm"), []);
+  assert.equal(seriesPoints([{ recordedAt: new Date(T0).toISOString(), heartRateBpm: 0 }], "heartRateBpm").length, 1, "zero is a real value");
+});
+
+test("sparkGeometry: the line is broken where the data has a gap, and stays inside the box", () => {
+  const pts = seriesPoints(minutes(30), "heartRateBpm");
+  const whole = sparkGeometry(pts);
+  assert.equal(whole.segments, 1);
+  assert.equal((whole.line.match(/M/g) || []).length, 1);
+  assert.equal(whole.count, 30);
+  assert.equal(whole.min, 60);
+  assert.equal(whole.max, 89);
+  // cut 10 minutes out of the middle
+  const cut = pts.filter((p) => p.t < T0 + 10 * MIN || p.t > T0 + 20 * MIN);
+  const broken = sparkGeometry(cut);
+  assert.equal(broken.segments, 2);
+  assert.equal((broken.line.match(/M/g) || []).length, 2, "a gap in the data is a gap in the line");
+  for (const m of whole.line.matchAll(/[ML] ([\d.]+) ([\d.]+)/g)) {
+    assert.ok(Number(m[1]) >= 0 && Number(m[1]) <= whole.w && Number(m[2]) >= 0 && Number(m[2]) <= whole.h);
+  }
+  assert.ok(whole.last.x > whole.w / 2, "the last point is the newest, on the right");
+  assert.equal(sparkGeometry([]), null);
+  assert.equal(sparkGeometry(null), null);
+});
+
+test("sparkGeometry: the gap rule follows the data's own spacing", () => {
+  // 5-minute data stays one line (a step of exactly 5 minutes is not a gap), a 20-hour hole breaks it
+  const every5 = Array.from({ length: 30 }, (_, i) => ({ t: T0 + i * 5 * MIN, v: 70 + (i % 3) }));
+  assert.equal(sparkGeometry(every5).segments, 1);
+  const withHole = [...every5, ...Array.from({ length: 15 }, (_, i) => ({ t: T0 + 20 * 60 * MIN + i * MIN, v: 75 }))];
+  const g = sparkGeometry(withHole);
+  assert.equal(g.segments, 2, "the hole between the two runs is a gap");
+  // one-minute data: one missing minute is still a line, three missing minutes are a gap
+  const base = Array.from({ length: 20 }, (_, i) => ({ t: T0 + i * MIN, v: 70 }));
+  assert.equal(sparkGeometry(base.filter((p) => p.t !== T0 + 7 * MIN)).segments, 1);
+  assert.equal(sparkGeometry(base.filter((p) => ![7, 8, 9].some((m) => p.t === T0 + m * MIN))).segments, 2);
+  // an explicit gapMs still wins
+  assert.equal(sparkGeometry(every5, { gapMs: 4 * MIN }).segments, 30, "every point alone when the limit is below the spacing");
+});
+
+test("sparkGeometry: one point and a flat series do not divide by zero", () => {
+  const one = sparkGeometry([{ t: T0, v: 70 }]);
+  assert.equal(one.count, 1);
+  assert.ok(Number.isFinite(one.last.x) && Number.isFinite(one.last.y));
+  assert.equal(one.area, "", "no area under a single point");
+  const flat = sparkGeometry(seriesPoints(minutes(12, () => 70), "heartRateBpm"));
+  assert.ok(!/NaN|Infinity/.test(flat.line + flat.area));
+  assert.equal(flat.min, flat.max);
+});
+
+test("seriesChange: plain averages of the newest 15 minutes against the summaries before them, never guessed", () => {
+  const rising = seriesPoints(minutes(60, (i) => (i >= 45 ? 80 : 70)), "heartRateBpm");
+  const c = seriesChange(rising);
+  assert.equal(c.direction, "up");
+  assert.equal(c.recentMean, 80);
+  assert.equal(c.earlierMean, 70);
+  assert.equal(c.delta, 10);
+  assert.equal(c.recentCount + c.earlierCount, 60);
+  assert.equal(seriesChange(seriesPoints(minutes(60, (i) => (i >= 45 ? 60 : 70)), "heartRateBpm")).direction, "down");
+  assert.equal(seriesChange(seriesPoints(minutes(60, () => 70), "heartRateBpm")).direction, "flat");
+  assert.equal(seriesChange(seriesPoints(minutes(60, (i) => (i >= 45 ? 70.5 : 70)), "heartRateBpm")).direction, "flat", "within 2 percent is the same");
+  assert.equal(seriesChange(seriesPoints(minutes(8), "heartRateBpm")), null, "too few summaries: no comparison");
+  assert.equal(seriesChange(seriesPoints(minutes(14), "heartRateBpm")), null, "fewer than 5 on one side: no comparison");
+  assert.equal(seriesChange(null), null);
+});
+
+test("barGeometry: bars start at 0, the scale is 0 to 100, only the newest are drawn", () => {
+  const items = Array.from({ length: 20 }, (_, i) => ({ stressIndex: i * 5, level: "LOW", createdAt: "2026-12-27T10:00:00Z" }));
+  const g = barGeometry(items);
+  assert.equal(g.bars.length, 14, "at most 14 bars");
+  assert.equal(g.bars[g.bars.length - 1].value, 95, "the newest is kept");
+  for (const b of g.bars) assert.ok(b.y + b.h <= g.baseline + 0.01 && b.y >= 0, "inside the chart");
+  assert.ok(g.bars[1].h > g.bars[0].h, "a higher index is a taller bar");
+  assert.equal(g.bars[0].when, "2026-12-27T10:00:00Z");
+  const hundred = barGeometry([{ stressIndex: 100, level: "HIGH" }, { stressIndex: 0, level: "LOW" }]);
+  assert.ok(hundred.bars[0].h > hundred.bars[1].h);
+  assert.ok(hundred.bars[1].h >= 3, "a zero stays visible as a thin bar");
+  assert.deepEqual(barGeometry([]).bars, []);
+  assert.deepEqual(barGeometry(null).bars, []);
+});
+
+test("spanWords, formatDateShort, greetingWord and the signal list", () => {
+  assert.equal(spanWords(10 * 1000), "under 1 min");
+  assert.equal(spanWords(42 * MIN), "42 min");
+  assert.equal(spanWords(60 * MIN), "1 h");
+  assert.equal(spanWords(100 * MIN), "1 h 40 min");
+  assert.equal(spanWords(72 * 60 * MIN), "3 days");
+  assert.equal(spanWords(NaN), "");
+  assert.equal(spanWords(-1), "");
+  assert.equal(formatDateShort("2026-12-27T10:00:00Z", "en-GB", "UTC"), "27 Dec");
+  assert.equal(formatDateShort("nonsense"), "");
+  assert.equal(greetingWord(new Date(2026, 11, 27, 3)), "Hello");
+  assert.equal(greetingWord(new Date(2026, 11, 27, 8)), "Good morning");
+  assert.equal(greetingWord(new Date(2026, 11, 27, 13)), "Good afternoon");
+  assert.equal(greetingWord(new Date(2026, 11, 27, 21)), "Good evening");
+  assert.deepEqual(DASH_SIGNALS.map((s) => s.key), ["heartRateBpm", "hrvRmssdMs", "respirationRateBpm", "skinTemperatureC", "edaMicrosiemens"]);
+  for (const sig of DASH_SIGNALS) assert.ok(sig.metric && sig.unit && sig.label);
 });

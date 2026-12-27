@@ -7,7 +7,7 @@
 //    backend, which is another address) is not touched, so no token, no health value and no result is ever stored.
 //  * Network first: with a connection the newest file is used and the stored copy is refreshed. The stored copy is used
 //    only when the network fails. A new version of the page therefore reaches people without any "update" step.
-const CACHE = "stressguard-shell-v4";
+const CACHE = "stressguard-shell-v5";
 const SHELL = [
   "./",
   "styles.css",
@@ -23,6 +23,7 @@ const SHELL = [
   "js/format.js",
   "js/messages.js",
   "js/nav.js",
+  "js/dash.js",
   "js/views.js",
   "js/pwa.js",
   "js/theme.js",

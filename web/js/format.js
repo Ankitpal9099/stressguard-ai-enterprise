@@ -168,3 +168,150 @@ export function divergingBar(zDir, maxZ = 4) {
   const half = (Math.abs(z) / maxZ) * 50;
   return { left: z >= 0 ? 50 : 50 - half, width: half, towards: z > 0 ? "arousal" : z < 0 ? "calm" : "usual" };
 }
+
+// ------------------------------------------------------------------------------------------------ the Home dashboard (phase U3)
+// Pure maths for the ring, the little line charts and the bars. Every number drawn comes from stored summaries or saved
+// results; a missing value is left out and a gap stays a gap (nothing is filled in or smoothed over).
+
+/** The ring of a result: a full circle drawn with one dash. value 0 to 100. */
+export function ringGeometry(index, r = 52) {
+  const circumference = 2 * Math.PI * r;
+  const value = Number.isFinite(index) ? clamp(index, 0, 100) : 0;
+  const filled = (circumference * value) / 100;
+  return { r, circumference: round(circumference), value, filled: round(filled), rest: round(circumference - filled) };
+}
+
+/**
+ * The points of one metric from stored summaries (the API sends the newest first), oldest first. A summary that has no value
+ * for the metric is skipped, never replaced by a guess. windowMs keeps only the summaries at most that long before the newest.
+ */
+export function seriesPoints(items, key, windowMs = Infinity) {
+  const pts = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item) continue;
+    const raw = item[key];
+    if (raw === null || raw === undefined || raw === "") continue;
+    const v = Number(raw);
+    const t = Date.parse(item.recordedAt);
+    if (Number.isFinite(v) && Number.isFinite(t)) pts.push({ t, v });
+  }
+  pts.sort((a, b) => a.t - b.t);
+  if (!pts.length || !Number.isFinite(windowMs)) return pts;
+  const from = pts[pts.length - 1].t - windowMs;
+  return pts.filter((p) => p.t >= from);
+}
+
+/**
+ * A line chart of points [{t, v}] (oldest first) in a box w by h. The line is BROKEN wherever two summaries are further apart
+ * than gapMs, so a gap in the data is drawn as a gap. Without a gapMs the data's own rhythm decides: more than 2.5 times the
+ * usual (median) spacing, and at least 90 seconds. So a band that stores one summary a minute breaks after two missing
+ * minutes, and the demo data (one every 5 minutes) after 12.5 minutes. Returns null for no points.
+ */
+export function sparkGeometry(points, { w = 240, h = 56, pad = 5, gapMs = null } = {}) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  if (!Number.isFinite(gapMs)) {
+    const deltas = points.slice(1).map((p, i) => p.t - points[i].t).sort((a, b) => a - b);
+    const median = deltas.length ? deltas[Math.floor(deltas.length / 2)] : 0;
+    gapMs = Math.max(2.5 * median, 90 * 1000);
+  }
+  let vmin = Infinity;
+  let vmax = -Infinity;
+  for (const p of points) {
+    vmin = Math.min(vmin, p.v);
+    vmax = Math.max(vmax, p.v);
+  }
+  const t0 = points[0].t;
+  const t1 = points[points.length - 1].t;
+  const x = (t) => (t1 === t0 ? w / 2 : pad + ((t - t0) / (t1 - t0)) * (w - 2 * pad));
+  const y = (v) => (vmax === vmin ? h / 2 : pad + (1 - (v - vmin) / (vmax - vmin)) * (h - 2 * pad));
+  const segments = [];
+  let current = [];
+  points.forEach((p, i) => {
+    if (i > 0 && p.t - points[i - 1].t > gapMs) {
+      segments.push(current);
+      current = [];
+    }
+    current.push({ x: round(x(p.t)), y: round(y(p.v)) });
+  });
+  segments.push(current);
+  const line = segments.map((seg) => seg.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ")).join(" ");
+  const area = segments.filter((seg) => seg.length > 1)
+    .map((seg) => `M ${seg[0].x} ${h - pad} ` + seg.map((p) => `L ${p.x} ${p.y}`).join(" ") + ` L ${seg[seg.length - 1].x} ${h - pad} Z`).join(" ");
+  const last = segments[segments.length - 1];
+  return { w, h, line, area, last: last[last.length - 1], min: vmin, max: vmax, count: points.length, segments: segments.length, spanMs: t1 - t0 };
+}
+
+/**
+ * The average of the newest recentMs against the average of the summaries before them (all inside the same view). Plain
+ * averages of stored values, nothing else. null when either side has fewer than minEach summaries. "flat" means the two
+ * averages differ by at most flatShare of the earlier one.
+ */
+export function seriesChange(points, { recentMs = 15 * 60 * 1000, minEach = 5, flatShare = 0.02 } = {}) {
+  if (!Array.isArray(points) || points.length < 2 * minEach) return null;
+  const split = points[points.length - 1].t - recentMs;
+  const recent = points.filter((p) => p.t > split);
+  const earlier = points.filter((p) => p.t <= split);
+  if (recent.length < minEach || earlier.length < minEach) return null;
+  const mean = (a) => a.reduce((sum, p) => sum + p.v, 0) / a.length;
+  const recentMean = mean(recent);
+  const earlierMean = mean(earlier);
+  const delta = recentMean - earlierMean;
+  const direction = Math.abs(delta) <= Math.abs(earlierMean) * flatShare ? "flat" : delta > 0 ? "up" : "down";
+  return { recentMean, earlierMean, delta, direction, recentCount: recent.length, earlierCount: earlier.length };
+}
+
+/** Bars for saved results [{stressIndex, level}] (oldest first). Only the last maxBars are drawn. The scale is always 0 to 100. */
+export function barGeometry(items, { w = 300, h = 132, pad = 6, labelH = 18, valueH = 16, maxBars = 14 } = {}) {
+  const list = (Array.isArray(items) ? items : []).slice(-maxBars);
+  if (!list.length) return { w, h, bars: [], baseline: h - labelH };
+  const slot = (w - 2 * pad) / list.length;
+  const barW = Math.min(slot * 0.62, 30);
+  const chartH = h - labelH - valueH;
+  const bars = list.map((item, i) => {
+    const value = clamp(Number(item.stressIndex), 0, 100);
+    const barH = Math.max(3, (chartH * value) / 100);
+    const cx = pad + i * slot + slot / 2;
+    return { x: round(cx - barW / 2), y: round(h - labelH - barH), w: round(barW), h: round(barH), cx: round(cx), value, level: item.level, when: item.createdAt };
+  });
+  return { w, h, bars, baseline: h - labelH };
+}
+
+/** "27 Dec" for a date and time; the day is read in the viewer's time zone. */
+export function formatDateShort(iso, locale = "en-GB", timeZone) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(timeZone ? { timeZone } : {}) });
+}
+
+/** Good morning, afternoon or evening for the clock of the device. */
+export function greetingWord(date = new Date()) {
+  const hour = date.getHours();
+  if (hour < 5) return "Hello";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/** The five signals the overview can draw, as the API names them in a stored summary. */
+export const DASH_SIGNALS = [
+  { key: "heartRateBpm", metric: "HEART_RATE", unit: "bpm", label: "Heart rate" },
+  { key: "hrvRmssdMs", metric: "HRV_RMSSD", unit: "ms", label: "Heart-rate variability (HRV)" },
+  { key: "respirationRateBpm", metric: "RESPIRATION_RATE", unit: "breaths/min", label: "Breathing rate" },
+  { key: "skinTemperatureC", metric: "SKIN_TEMPERATURE", unit: "\u00b0C", label: "Skin temperature" },
+  { key: "edaMicrosiemens", metric: "EDA", unit: "\u00b5S", label: "Skin conductance (EDA)" },
+];
+
+/** A length of time in plain words: "under 1 min", "42 min", "1 h 40 min", "3 days". */
+export function spanWords(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 48 * 60) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+  const days = Math.round(minutes / (24 * 60));
+  return `${days} days`;
+}

@@ -2,6 +2,39 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - Home overview, phase U3 first part (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
+
+The owner showed a picture of the look wanted (dark cards, big numbers, ring charts, small charts inside cards). This part brings that look to the Home screen using only data the app really stores.
+
+### Added
+
+- **"Overview" at the top of Home** (`web/js/dash.js`, new): a greeting from the device clock and the person's name; a **ring** for the latest saved result (index 0 to 100, tone by level, SIMULATED / MEASURED / USER_ENTERED badge); **bars** for the last up to 14 saved results (oldest left, scale always 0 to 100, shown from two results); and **five signal cards** (heart rate, HRV, breathing rate, skin temperature, skin conductance) with the newest stored value, a line chart of the newest 3 hours of stored summaries and a plain comparison (average of the newest 5 minutes against the rest of the chart, or "about the same" within 2 percent). Everything is hand-made SVG through `h()` (no library, no innerHTML).
+- **Honesty rules built in and tested:** a value that was never stored is left out (a signal that was never stored gets a card that says so and draws nothing), a gap in the data is a gap in the line (a gap is more than 2.5 times the data's own usual spacing, at least 90 seconds), no smoothing, every picture has its numbers in words (`aria-label` and the line under it), every card names its basis, the two kinds of data are never mixed (the signal cards follow the choice in Analyse), nothing at all is drawn for a person with no data (one "Nothing to show yet" card with a link).
+- New pure maths in `web/js/format.js`: ring, series points, line geometry, change, bar geometry, `spanWords`, `formatDateShort`, `greetingWord`, `DASH_SIGNALS`.
+- Tests: new `web/test/dash.test.mjs` (11, runs the card code in a tiny fake page), 8 new tests in `format.test.mjs`. **309 web tests in total.**
+
+### Changed
+
+- Service-worker cache `stressguard-shell-v5` (19 files, `js/dash.js` added); the old `v4` cache is removed at activation.
+- Home has two more requests when it opens (the newest 100 stored summaries of the chosen basis, and the newest 14 saved results). They are read-only and use the same endpoints as before (`GET /biometrics`, `GET /predictions`); the backend and the engine were not touched.
+- Signing out also clears the greeting (found by the browser run: the name of the last person stayed in the hidden page).
+
+### Found by the browser run and fixed before this entry
+
+- With the demo data the first version drew all 100 newest summaries on one time axis: 20 hours of empty time between yesterday's windows and the last 15 minutes squeezed the current minutes into a sliver. The chart now draws the newest 3 hours (all loaded summaries only if those hold fewer than 8 values).
+- The first gap rule (fixed 5 minutes) sat exactly on the demo spacing; it now follows the data's own spacing.
+
+### Not done (from the picture and the fifth prompt; do not assume)
+
+- No mood grid, no sleep chart, no voice or chat screen, no recovery or activity card, no camera scanner, no connected-device card on Home, no weekly trend from daily summaries: the app has no data or feature behind them. Hindi, the right-hand info panel and a fifth menu item are also not built.
+- Not tried on a real phone, a tablet, an iPhone or with a screen reader; no Lighthouse or axe run (not downloaded). One headless Edge only.
+
+### Checked (details in `documentation/TESTING.md` section 13)
+
+- 309 of 309 web tests pass. Break-it check: 7 deliberate breaks of the overview code, all caught.
+- Headless Edge against the real local stack: 12 of 12 checks (see section 13), incl. both themes at six widths (contrast, 44 px controls, no sideways scroll).
+- Deployed live (web project only): 19 of 19 files byte-identical, headers right, worker cache `v5`, installable, signed-out pages 8 of 8. **The overview itself was not opened on the live copy** (it needs a signed-in person and no account was made there for this step).
+
 ## Unreleased - app shell and navigation, phase U2 (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
 
 ### Added
@@ -30,7 +63,7 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 ### Not done
 
-- **Deployed** to the live web page (`stressguard-th9tnhfac`, web project only) after the owner's yes; checked live (`TESTING.md` 12e). The signed-in screens were **not** opened on the live copy (that needs a made-up account there).
+- **Deployed** to the live web page (`stressguard-th9tnhfac`, web project only) after the owner's yes; checked live (`TESTING.md` 12e). The signed-in screens were then run live with one made-up person, erased again: 45 of 45 checks (`TESTING.md` 12f).
 - No right-hand info panel, toast, bottom sheet or fifth menu item: Scan, AI chat and Baseline appear only when those features exist.
 - Not tested: a real phone, a tablet, an iPhone, a screen reader, Lighthouse or axe (downloads, need a yes), the live copy.
 - **A flaky check in my test script, found and fixed in the script, not in the page:** one contrast check failed in 4 of the 8 full runs that reached it because the headless test tab was sometimes hidden after a reload (visibility `hidden`, page clock at 0, so no colour fade could finish). The driver now brings the tab to the front; the two runs after that passed.
