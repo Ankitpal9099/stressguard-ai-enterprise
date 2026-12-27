@@ -2,7 +2,7 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
-## Unreleased - design system and two themes, phases U0 and U1 (2026-12-27; committed and pushed to GitHub, NOT deployed)
+## Unreleased - design system and two themes, phases U0 and U1 (2026-12-27; pushed as `917ddfd`; deployed to the live web page the same day)
 
 ### Added
 
@@ -25,7 +25,8 @@ Format: newest first. Version numbers are placeholders until the first release.
 
 ### Not done
 
-- **Not deployed.** The live page still has the old light-only design; deploying needs its own yes.
+- **Deployed** to the live web page (`stressguard-g3v1gru4e`, web project only) after the owner's yes; checked live (`TESTING.md` 11e). The signed-in screens were **not** exercised on the live copy (that would need a made-up account there).
+- **Backend test fix (found by GitHub CI after the push):** `TokenAttackTest.aTamperedSignatureIsRefused` failed in CI once (283 of 284) because the test helper changed only the LAST character of the token signature; for a 32-byte signature that character has 2 unused bits, so for 1 token in 16 the signature did not really change and the server rightly answered 200. **A weak test, not a hole in the app.** The helper now changes the first character; new unit test `TokenForgeTest` (2,000 signatures) fails on the old helper and passes on the new. Backend suite: **285 tests, all pass** locally (committed and pushed afterwards; the CI result of that push is not recorded here).
 - Toast, bottom sheet, tab bar, app shell and navigation (phase U2 onwards) are not built; nothing on the page was added that does nothing.
 - Hindi, camera scanner, watch centre, assistant chat, notification centre, reports, digital twin are not built (several are blocked by missing features: see `UX_ROADMAP.md`).
 - Not tried: a real phone, an iPhone, a tablet, a screen reader, Lighthouse or axe (they are downloads and need your yes). Contrast is measured two ways (tokens in a test, and drawn pixels in one browser); gradients and images are not measured.

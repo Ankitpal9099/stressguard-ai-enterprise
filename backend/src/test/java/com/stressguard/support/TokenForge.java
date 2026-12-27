@@ -57,12 +57,20 @@ public final class TokenForge {
         return header + "." + payload + ".";
     }
 
-    /** Changes one character of the signature part. */
+    /**
+     * Changes one character of the signature part so that the decoded signature really is different.
+     *
+     * <p>It changes the FIRST character, not the last. An HS256 signature is 32 bytes = 256 bits, written as 43
+     * base64url characters of 6 bits each (258 bits): the last character carries only 4 real bits and 2 unused ones.
+     * Replacing the last character with 'A' or 'B' leaves the signature unchanged whenever the original last character
+     * is one of A, B, C or D (1 token in 16), and the server then rightly accepts the token. An earlier version of this
+     * helper did that and made {@code TokenAttackTest} fail about one run in sixteen (it failed once on GitHub).
+     */
     public static String withBrokenSignature(String token) {
         int dot = token.lastIndexOf('.');
-        char last = token.charAt(token.length() - 1);
-        char replacement = last == 'A' ? 'B' : 'A';
-        return token.substring(0, dot + 1) + token.substring(dot + 1, token.length() - 1) + replacement;
+        char first = token.charAt(dot + 1);
+        char replacement = first == 'A' ? 'B' : 'A';
+        return token.substring(0, dot + 1) + replacement + token.substring(dot + 2);
     }
 
     /** Swaps the payload for another one but keeps the old signature. */

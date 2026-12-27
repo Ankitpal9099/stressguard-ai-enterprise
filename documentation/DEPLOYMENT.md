@@ -215,6 +215,8 @@ The application **refuses to start** with only one of address and key, with a ke
 
 **Link:** `https://stressguard-web-woad.vercel.app`. It is **public**: anyone with the link can open it, create an account and use it. Vercel chose this address when the project was created (the plain `stressguard-web.vercel.app` was not given; the reason was not checked). Results of the checks: `TESTING.md` section 9.
 
+**Redeployed 2026-12-27 with the new design system (phases U0 and U1; the owner said "Yes, deploy it"):** deployment `stressguard-g3v1gru4e`, same address, by hand with `vercel deploy --prod --yes` from `web/`. Only the web project was touched (backend and engine were not redeployed, no setting was changed). Checked live: all 17 files byte-identical to the local ones (sha256), one CSP header, `bluetooth=(self)`, worker cache `stressguard-shell-v3`, installable, and both themes in headless Edge (`documentation/TESTING.md` 11e). A person with the old page installed gets the new files at the next online visit (the worker is network first and deletes older caches).
+
 How it is built:
 
 - **Vercel project** `stressguard-web` (Hobby plan, same team as the other two). A **static** project: no build, no server code, no function. It was created and deployed **by hand** from the `web` folder (`vercel link`, then `vercel deploy --prod --yes`). It is not connected to GitHub: a push does not deploy.

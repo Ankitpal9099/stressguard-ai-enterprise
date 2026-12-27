@@ -57,7 +57,7 @@ class TokenAttackTest extends IntegrationTest {
     @Test
     void aTamperedSignatureIsRefused() {
         Account a = registerIndividual("Tamper");
-        assertRejected("last signature character changed", TokenForge.withBrokenSignature(a.access()));
+        assertRejected("first signature character changed", TokenForge.withBrokenSignature(a.access()));
     }
 
     @Test
