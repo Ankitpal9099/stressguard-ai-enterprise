@@ -32,7 +32,7 @@ test("every field has a visible label and every button has a type and a name", (
 test("the page has a language, a title, a viewport, one skip link, one main area and a sensible heading order", () => {
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<title>[^<]+<\/title>/);
-  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1"/);
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.equal((html.match(/class="skip"/g) || []).length, 1);
   assert.equal((html.match(/<main\b/g) || []).length, 1);
   assert.equal((html.match(/<h1\b/g) || []).length, 2, "one h1 for the signed-out view and one (hidden) for the signed-in view; only one is shown at a time");

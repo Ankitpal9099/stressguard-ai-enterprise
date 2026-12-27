@@ -27,6 +27,14 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 * The state (consents, how much data, saved results) is always read back from the server, never assumed.
 * Errors are shown in plain English with the request id. A wrong password never says whether the e-mail exists.
 
+## Design system (U0 and U1 of `documentation/audit/UX_ROADMAP.md`)
+
+* **Two themes, both measured.** Dark is the default for a device that asks for dark (`#0B0F17` page, `#42D6C5` accent); light is for a device that asks for light. The header button cycles **Auto, Dark, Light**. Auto follows the device. Every colour is a token in `styles.css`; a test fails if a colour literal appears anywhere else.
+* **Contrast is a test, not a promise.** `test/contrast.test.mjs` reads both themes from `styles.css` and checks 33 text pairs (4.5:1) and 19 shape pairs (3:1) in each theme (104 pair checks) plus 7 guards (the dark palette is the asked-for one, both themes define the same tokens, no colour literal outside the token blocks, spacing is a 4 px scale; 111 tests in all). Text on a bright button is dark in the dark theme, white on a deep colour in the light theme.
+* **Type and space.** System fonts first (Inter is named in the stack but **no font file is loaded**, so the content policy stays closed). Spacing is a 4 px scale, controls are at least 44 px high, focus rings are 3 px, reduced motion switches the shimmer and spinner off, forced-colours still works.
+* **The one thing kept on the device** is the theme word (`sg-theme`: `dark` or `light`; Auto removes it). It is a display preference, holds nothing about the person, and lives only in `js/theme.js` and `js/theme-init.js`. The security test still bans `localStorage` in every other file and checks that these two write nothing else.
+* **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet, tab bar, app shell and navigation (phase U2).
+
 ## Security choices (and their limits)
 
 * The page may only talk to one address: the backend in `config.js`. The address is **not** read from the page address, so a link cannot point the page at another server.
@@ -44,7 +52,7 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 ```
 web/
 ├── index.html        the page (no inline script or style)
-├── styles.css        all styles (colour variables, responsive grids, focus rings)
+├── styles.css        the design system: tokens (colours for a dark and a light theme, spacing, radius, type, motion), components, page parts
 ├── config.js         the only place with the backend address
 ├── vercel.json       security headers (content policy etc.; sw.js has its own policy)
 ├── manifest.webmanifest  name, colours and icons, so a phone can install the page as an app
@@ -60,6 +68,8 @@ web/
 │   ├── band.js       real readings: reads one heart-rate message, cuts the stream into minutes, summarises, queues and sends them
 │   ├── ble.js        the Web Bluetooth connection (choose, connect, reconnect, screen lock, stop)
 │   ├── pwa.js        registers the worker and shows the "Install app" button when the browser offers it
+│   ├── theme.js      the Auto / Dark / Light button (the one place that keeps a word on the device)
+│   ├── theme-init.js a tiny script in the page head that sets the chosen theme before the first picture (no flash)
 │   └── dom.js        a tiny element builder that only creates text nodes
 ├── scripts/serve.mjs a local static server that applies the same headers
 ├── scripts/make-icons.py  draws the PNG icons (needs Pillow; only if the dial changes)
@@ -85,7 +95,7 @@ cd web
 node --test "test/*.test.mjs"
 ```
 
-183 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+265 tests, all passing (2026-12-27; 183 before the design system, see `documentation/TESTING.md` section 11). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

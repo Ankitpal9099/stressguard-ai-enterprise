@@ -2,15 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>StressGuard - a wellness indicator (test copy)</title>
   <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy: made-up demo data or your own heart-rate band. Not a medical device.">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark light">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#17615e">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <script src="js/theme-init.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -25,6 +27,11 @@
       <span class="badge badge-test" title="This is a test copy. Nothing here is reviewed for privacy law.">Test copy</span>
       <p class="server-status" id="server-status" role="status" aria-live="polite"><span class="dot dot-wait" aria-hidden="true"></span><span id="server-status-text">Checking the server...</span></p>
       <button type="button" class="btn btn-install" id="install-btn" hidden>Install app</button>
+      <button type="button" class="btn btn-quiet theme-btn" id="theme-btn" aria-label="Theme: Auto. Press to change.">
+        <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
+        <span class="theme-label" id="theme-label">Auto</span>
+      </button>
+      <span class="visually-hidden" id="theme-live" role="status" aria-live="polite"></span>
       <div class="who" id="who" hidden>
         <span class="who-name" id="who-name"></span>
         <button type="button" class="btn btn-quiet" id="sign-out">Sign out</button>

@@ -20,15 +20,30 @@ test("no script turns text into HTML or runs text as code", () => {
   for (const f of jsFiles) for (const re of banned) assert.doesNotMatch(code(f), re, `${f} uses ${re}`);
 });
 
-test("tokens live in sessionStorage only (gone with the tab); nothing is written to localStorage, cookies or the console", () => {
+// The one display preference the page keeps on the device: the theme word. Nothing else may use localStorage.
+const THEME_FILES = ["js/theme.js", "js/theme-init.js"];
+
+test("tokens live in sessionStorage only (gone with the tab); nothing is written to localStorage (except the theme word), cookies or the console", () => {
   for (const f of jsFiles) {
     const src = code(f);
-    assert.doesNotMatch(src, /\blocalStorage\b/, f);
+    if (!THEME_FILES.includes(f)) assert.doesNotMatch(src, /\blocalStorage\b/, f);
     assert.doesNotMatch(src, /document\.cookie/, f);
     assert.doesNotMatch(src, /\bconsole\./, f);
     assert.doesNotMatch(src, /\bXMLHttpRequest\b|\bWebSocket\b|\bsendBeacon\b/, f);
   }
   assert.match(read("js/app.js"), /window\.sessionStorage/);
+});
+
+test("the theme files keep exactly one thing on the device: the word dark or light under the key sg-theme", () => {
+  const theme = code("js/theme.js");
+  const init = code("js/theme-init.js");
+  assert.match(theme, /export const THEME_KEY = "sg-theme";/);
+  for (const m of theme.matchAll(/\b(getItem|setItem|removeItem)\(([^)]*)\)/g)) assert.match(m[2].trim(), /^THEME_KEY(,\s*theme)?$/, "theme.js touches storage with " + m[0]);
+  assert.match(theme, /if \(theme === "dark" \|\| theme === "light"\) storage\.setItem\(THEME_KEY, theme\)/, "only dark or light is ever written");
+  assert.deepEqual([...init.matchAll(/\b(getItem|setItem|removeItem)\(([^)]*)\)/g)].map((m) => m[1] + " " + m[2].trim()), ['getItem "sg-theme"'], "the early script only reads the key");
+  // the page asks for the early script in the head, as a classic script (a module would run too late)
+  assert.match(html, /<script src="js\/theme-init\.js"><\/script>/);
+  assert.ok(html.indexOf("js/theme-init.js") < html.indexOf('href="styles.css"'), "the theme is set before the style sheet is applied");
 });
 
 test("the only web addresses in the code are the configured ones and the SVG name space", () => {

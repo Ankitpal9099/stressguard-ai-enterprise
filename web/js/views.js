@@ -36,6 +36,11 @@ export function waiting(text, slowText) {
   return box;
 }
 
+/** Grey placeholder lines shown next to the "waiting" words while a section loads. They carry no information, so they are hidden from screen readers. */
+export function skeleton() {
+  return h("div", { class: "skeleton", "aria-hidden": "true" }, h("span", { class: "skeleton-line" }), h("span", { class: "skeleton-line" }), h("span", { class: "skeleton-line" }));
+}
+
 export function chip(kind, text) {
   return h("span", { class: `chip chip-${kind}` }, text);
 }

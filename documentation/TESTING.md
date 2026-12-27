@@ -734,3 +734,38 @@ Checked on the live copies afterwards (no account was created):
 - The data was SIMULATED. A real band's readings were not used, so the erasure of `MEASURED` rows on the live copy is shown only by the local tests.
 - It leaves on the live copy: its audit rows (append-only, no health values, no e-mail) and one organisation row named `Erased account` (suspended). This is by design and is the first such leftover on the live database.
 - The cold-start 503 on the page itself, and the three older made-up demo people, were not tested or touched.
+
+## 11. Design system and two themes (run 2026-12-27; committed and pushed afterwards, not deployed)
+
+Phases U0 and U1 of `documentation/audit/UX_ROADMAP.md`, built after the fifth master prompt (new palette, dark first, light theme, design system). The backend, the engine and the API were not touched.
+
+### 11a. Unit tests: 265 pass, 0 fail (`cd web; node --test "test/*.test.mjs"`)
+
+| File | Tests | What it checks |
+|---|--:|---|
+| `contrast.test.mjs` | 111 | read from `styles.css`: 33 text pairs (4.5:1) and 19 shape pairs (3:1) in **each** theme, the dark palette is exactly the asked-for hex values, both themes define the same tokens, the two light copies (device-chosen and button-chosen) are identical, `color-scheme` per theme, **no colour literal outside the three token blocks**, spacing is a 4 px scale |
+| `theme.test.mjs` | 11 | the stored word is read safely (anything but `dark` or `light` means Auto, blocked storage too), only `dark` or `light` is ever written and Auto removes the key, the button cycles Auto, Dark, Light, the page and both browser-bar colour tags follow, the bar colours equal the style sheet's page colours, the button's spoken name contains its visible word, the live region speaks only after a press, the page has the button and the skeleton is used |
+| `security.test.mjs` | 11 (was 10) | `localStorage` is still banned in every file except the two theme files, which may use only the key `sg-theme`, write only `dark` or `light`, and the early script only reads; its tag sits in the head before the style sheet |
+| `structure.test.mjs`, `pwa.test.mjs` | 6, 14 | changed for the new viewport text, the two theme-colour tags, the 17-file cache `stressguard-shell-v3` and the cleanup of `v0` and `v2` |
+
+**Break-it check, 7 of 7 caught** (copies of the files were restored after each break and compared byte for byte): light secondary text too pale in one light copy (6 failures), white text on the bright dark-theme button (3), a hex colour written into a component (1), another file using `localStorage` (2), the theme file storing a second key (1), the early script removed from the page head (1), a token missing from the light theme (7). This is a small set; other kinds of break were not tried.
+
+### 11b. Browser run against the real local stack (headless Edge, one browser, made-up person on a throw-away database)
+
+Script kept outside the repository. **25 of 25 checks passed** on the final run (the first run found 4 failures, all the same thing: expander headings drawn 32 px high instead of 44 px; fixed in `styles.css`, then 25 of 25). What it checks, in **both themes at 320, 360, 390, 768, 1024 and 1440 px** for each state (start page, create-account form with an error, signed in with nothing done, result with saved results and account card, confirmation dialog open, loading state with the placeholder): the right page colour and `color-scheme`, the **drawn contrast of every visible text** (computed from the real colours in the browser, text 4.5:1 or 3:1 for large), every button, summary and field at least 44 px high, no sideways scroll. Also: Auto follows the device in both directions; the button cycles with the right label, name, stored word and page; a manual choice beats the device; **after a reload the chosen theme is already on the page before the first picture** (no flash); nothing but `sg-theme` is ever in `localStorage`; no font file is loaded; reduced motion stops the shimmer and spinner and normal motion starts them; the keyboard focus ring is 3 px in both themes; and no script error, policy violation or failed file was reported. The old flow was driven through it: sign up, two consents, made-up data, analysis, saved result, delete dialog (cancelled).
+
+Screenshots of the start page, the signed-in page, the result and the dialog were looked at by me (dark 1440, light 390): one flaw was found and fixed (on phones the theme icon sat alone on its own row; the header is now two tidy rows, checked again at 390 and 360).
+
+### 11c. Older checks re-run on the new design
+
+- `account_e2e` (download and erase, local): **32 of 32**.
+- Installability check (`pwa_check`): no installability errors, worker controls the page, cache `stressguard-shell-v3` holds the new files, no manifest errors.
+- `band_e2e` (fake band, real clock): **27 of 27** with a **fake** band against the local jar, engine and throw-away database (no real band). One check failed on the first re-run because it looked for the words "cannot be deleted", which Phase 1 had already removed from the page (they are not in the pushed version `1d2a30d`); the check now looks for the current words. No application change was needed. The run takes about 7 minutes because it follows real clock minutes.
+
+### 11d. NOT tested (do not assume)
+
+- A real phone, a tablet, an iPhone, a foldable. Only one headless Edge and the browser's size emulation were used.
+- A screen reader, voice control or a keyboard-only walk through every screen. Only the focus ring and the live region were checked.
+- Lighthouse and axe (both would be downloads; they need a yes). Gradients and images are not measured by the drawn-contrast script.
+- The live copy: it still has the old design. Nothing was deployed.
+- Colour-blind simulations. Status is shown by words and shapes as well as colour, but this was not simulated.

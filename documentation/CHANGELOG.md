@@ -2,7 +2,46 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
-## Unreleased - audit for the "StressGuard X" master prompt (2026-12-27, very last; documents only, no code changed)
+## Unreleased - design system and two themes, phases U0 and U1 (2026-12-27; committed and pushed to GitHub, NOT deployed)
+
+### Added
+
+- **Design system** in `web/styles.css` (rewritten): every colour, space, radius, type size and motion time is a token. Dark palette as asked in the fifth master prompt (`#0B0F17` page, `#121A27` cards, `#182334` raised, `#42D6C5` accent, `#8B83F6` second accent, `#F4F7FB` and `#A0AEC0` text, `#263347` dividers, `#36C98F` / `#F5B84C` / `#F16C7A` for success / warning / error). A **light theme** was designed and measured. Controls are at least 44 px high, focus ring 3 px, reduced motion and forced colours respected.
+- **Theme button** (Auto, Dark, Light) in the header: `web/js/theme.js` and `web/js/theme-init.js` (a tiny script in the page head so the chosen theme is on the page before the first picture). Auto follows the device. Screen readers hear the change in a polite live region.
+- **Loading placeholder** (`skeleton()` in `web/js/views.js`, shimmer switched off by reduced motion) shown next to the "loading" words in three places.
+- Tests: `web/test/theme.test.mjs` (11), `web/test/contrast.test.mjs` rewritten (111: 33 text pairs and 19 shape pairs in each theme, plus guards), small changes in the security, structure and PWA tests. **265 web tests in total** (183 before).
+- Phone header: name, badge and theme button on the first row; server light and install or account on the second.
+
+### Changed
+
+- Service-worker cache name `stressguard-shell-v3` (17 files); manifest and browser-bar colours follow the dark theme; the page now asks for `viewport-fit=cover` so the safe-area padding works.
+- `SECURITY.md` item 58: **a deliberate, narrow exception to "no `localStorage`"**: one key, `sg-theme`, with the word `dark` or `light`. Only the two theme files may touch it; the security test checks that.
+- Expander headings (`details summary`) are now 44 px high (the browser run found them at 32 px).
+
+### Checked (details in `documentation/TESTING.md` section 11)
+
+- 265 of 265 web tests pass. A break-it check (7 deliberate breaks) was caught by the tests every time.
+- Headless Edge against the real local stack: 25 of 25 design checks (both themes, six widths from 320 to 1440 px, contrast of every drawn text, 44 px controls, no sideways scroll, no flash on reload, reduced motion, focus ring, no console errors); the older 32-check account run still passes; installability check passes. The older 27-check run with a **fake** Bluetooth band also passes (one of its checks looked for words removed in Phase 1 and was updated; no application bug).
+
+### Not done
+
+- **Not deployed.** The live page still has the old light-only design; deploying needs its own yes.
+- Toast, bottom sheet, tab bar, app shell and navigation (phase U2 onwards) are not built; nothing on the page was added that does nothing.
+- Hindi, camera scanner, watch centre, assistant chat, notification centre, reports, digital twin are not built (several are blocked by missing features: see `UX_ROADMAP.md`).
+- Not tried: a real phone, an iPhone, a tablet, a screen reader, Lighthouse or axe (they are downloads and need your yes). Contrast is measured two ways (tokens in a test, and drawn pixels in one browser); gradients and images are not measured.
+
+## Unreleased - audit for the premium UI/UX master prompt (2026-12-27, last; documents only, no code changed)
+
+### Added
+
+- `documentation/audit/UX_AUDIT.md`: what the web screen is today (plain JavaScript, one scrolling page, light theme only, English only, 183 tests), the limits its security header puts on a redesign (no inline styles, no outside fonts or pictures, camera and microphone forbidden), the **requested colours measured** (all text pairs pass; white text on bright accent buttons fails, 1.8 to 3.3; card against page is 1.18, so a border is needed), and the prompt's 20 sections against what real data exists.
+- `documentation/audit/UX_ROADMAP.md`: phases U0 to U8 (design system and themes, app shell and navigation, home dashboard, devices, personal baseline, timeline and analytics, settings and Hindi and print reports, hardening and real-device pass), six decisions (UX-D1 to UX-D6) with a recommendation each, and a list of what must wait for features that do not exist (camera, watch, assistant, native scan list).
+
+### Not done
+
+- No redesign code, no new screen, no colour change. The colour measurement was a throw-away script; it becomes a test in phase U1. Nothing was tried on a phone.
+
+## Unreleased - audit for the "StressGuard X" master prompt (2026-12-27, documents only, no code changed)
 
 ### Added
 

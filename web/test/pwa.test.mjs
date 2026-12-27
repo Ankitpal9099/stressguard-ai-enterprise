@@ -37,12 +37,15 @@ test("the manifest has what a phone needs to install the page as an app", () => 
   assert.match(manifest.background_color, /^#[0-9a-f]{6}$/i);
 });
 
-test("the manifest colours are the colours of the page", () => {
+test("the manifest colours are the page colour of the dark theme, and the light bar colour is the page colour of the light theme", () => {
   const css = read("styles.css");
-  const colour = (name) => (css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`)) || [])[1].toLowerCase();
-  assert.equal(manifest.theme_color.toLowerCase(), colour("brand"));
-  assert.equal(manifest.background_color.toLowerCase(), colour("paper"));
-  assert.match(html, new RegExp(`<meta name="theme-color" content="${manifest.theme_color}"`, "i"));
+  const colour = (from, name) => (css.slice(css.indexOf(from)).match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`)) || [])[1].toLowerCase();
+  const dark = colour(":root, :root[data-theme=\"dark\"]", "bg");
+  const light = colour(":root[data-theme=\"light\"]", "bg");
+  assert.equal(manifest.theme_color.toLowerCase(), dark);
+  assert.equal(manifest.background_color.toLowerCase(), dark);
+  assert.match(html, new RegExp(`<meta name="theme-color" content="${manifest.theme_color}">`, "i"));
+  assert.match(html, new RegExp(`<meta name="theme-color" content="${light}" media="\\(prefers-color-scheme: light\\)">`, "i"));
 });
 
 test("every icon in the manifest exists, is a real PNG of the size it claims, and both kinds are there", () => {
@@ -96,7 +99,7 @@ function runWorker({ origin = "https://app.example.test", fetchImpl }) {
       skipWaiting: async () => {},
       clients: { claim: async () => {} },
     },
-    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v2"], delete: async (n) => { calls.push("delete " + n); return true; } },
+    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v2", "stressguard-shell-v3"], delete: async (n) => { calls.push("delete " + n); return true; } },
     Request: class { constructor(url, init) { this.url = new URL(url, origin + "/").href; this.init = init; } },
     Response: { error: () => "network-error" },
     URL,
@@ -127,7 +130,7 @@ test("the worker is network first: it uses and stores the fresh file, and uses t
   let installed;
   w.listeners.install({ waitUntil: (p) => { installed = p; } });
   await installed; // the install step stores the whole list once
-  assert.equal(w.store.size, 15, "all 15 files of the list are stored at install time");
+  assert.equal(w.store.size, 17, "all 17 files of the list are stored at install time");
   const first = await w.ask(w.origin + "/js/app.js");
   assert.ok(first.body.startsWith("v-"));
   assert.ok(w.store.has(w.origin + "/js/app.js"));
@@ -155,7 +158,7 @@ test("on activation the worker removes only its own old caches", async () => {
   let done;
   w.listeners.activate({ waitUntil: (p) => { done = p; } });
   await done;
-  assert.deepEqual(w.calls, ["delete stressguard-shell-v0"]);
+  assert.deepEqual(w.calls, ["delete stressguard-shell-v0", "delete stressguard-shell-v2"]);
 });
 
 test("every file the worker stores exists, and every file the page needs to start is stored", () => {

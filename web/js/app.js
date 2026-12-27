@@ -5,12 +5,13 @@ import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
 import { formatBytes } from "./format.js";
+import { initThemeButton } from "./theme.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
 import { Collector } from "./band.js";
 import { BandConnection, bluetoothAvailable, describeBandError } from "./ble.js";
 import {
   alertBox, analyseView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
-  exportView, historyView, insufficientView, resultView, storedView, waiting,
+  exportView, historyView, insufficientView, resultView, skeleton, storedView, waiting,
 } from "./views.js";
 
 const DEMO_DEVICE = "Browser demo (made up)";
@@ -107,11 +108,11 @@ async function enterApp(user) {
   $("who").hidden = false;
   $("who-name").textContent = user.displayName || user.email;
   replace($("result-body"), emptyResult());
-  replace($("consent-body"), waiting("Loading your page..."));
+  replace($("consent-body"), waiting("Loading your page..."), skeleton());
   replace($("data-body"), "");
   replace($("band-body"), "");
   replace($("analyse-body"), "");
-  replace($("history-body"), waiting("Loading..."));
+  replace($("history-body"), waiting("Loading..."), skeleton());
   renderAccount();
   $("main").focus();
   await Promise.all([loadConsents(), loadCounts(), loadHistory(0)]);
@@ -399,7 +400,7 @@ async function runAnalysis() {
   state.busy.analyse = true;
   renderSteps();
   $("result-card").setAttribute("aria-busy", "true");
-  replace($("result-body"), waiting("Analysing your data...", "The first request after a pause can take up to 30 seconds while the servers wake up."));
+  replace($("result-body"), waiting("Analysing your data...", "The first request after a pause can take up to 30 seconds while the servers wake up."), skeleton());
   try {
     const resp = await api.analyse(state.basis);
     state.busy.analyse = false;
@@ -630,6 +631,7 @@ async function onRegister(e) {
 // ------------------------------------------------------------------------------------------------ start
 
 async function start() {
+  initThemeButton({ button: $("theme-btn"), label: $("theme-label"), live: $("theme-live") });
   $("repo-link").href = config.repoUrl;
   $("docs-link").href = config.docsUrl;
   $("show-login").addEventListener("click", () => toggleAuth("login"));
