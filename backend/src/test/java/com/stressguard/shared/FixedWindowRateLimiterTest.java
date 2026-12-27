@@ -1,7 +1,8 @@
-package com.stressguard.auth;
+package com.stressguard.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.stressguard.shared.web.FixedWindowRateLimiter;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 

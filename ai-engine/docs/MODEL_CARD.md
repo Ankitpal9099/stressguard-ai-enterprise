@@ -52,3 +52,8 @@ Checked (details in `documentation/TESTING.md`, section 7):
 ## Before this could be used for real people
 
 Consent and privacy review; a data protection assessment; a labelled, consented dataset and a subject-wise evaluation (train and test on different people); calibration of the scale; a check for bias across groups; independent clinical validation if any health claim were ever to be made; per-user authentication in front of the engine; monitoring of its behaviour after release. None of this exists yet.
+
+## Registered in the backend
+
+Since 2026-12-26 the backend registers a **shortened copy** of this card as one row of `model_versions` (migration `V7__ai_engine_connection.sql`): name `personal-baseline-deviation`, version `1.0.0`, algorithm `ROBUST_Z_WEIGHTED`, `clinically_validated = false`, accuracy "not measured". It refuses an analysis whose answer names another model or version, or makes a clinical claim that the registry does not make. **If this method or its version changes, add a new migration with a new row; do not edit V7.**
+

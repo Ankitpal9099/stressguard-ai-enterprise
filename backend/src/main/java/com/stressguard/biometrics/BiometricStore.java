@@ -73,6 +73,25 @@ class BiometricStore {
                 .param("source", source == null ? null : source.name()).param("device", deviceId == null ? null : deviceId.toString());
     }
 
+    /**
+     * The newest summaries of one person in [from, to], newest first, of ONE data family: real (MEASURED, USER_ENTERED
+     * and the gaps of real devices) or simulated (SIMULATED and the gaps of simulator devices). The two families are
+     * never mixed, and a gap is counted with the family of the device that recorded it.
+     */
+    List<BiometricResponse> newestOfFamily(UUID userId, Instant from, Instant to, boolean simulated, int limit) {
+        String family = simulated
+                ? "(b.source = 'SIMULATED' OR (b.source = 'UNAVAILABLE' AND d.device_type = 'SIMULATOR'))"
+                : "(b.source IN ('MEASURED', 'USER_ENTERED') OR (b.source = 'UNAVAILABLE' AND (d.id IS NULL OR d.device_type <> 'SIMULATOR')))";
+        String sql = "SELECT b.id, b.recorded_at, b.window_seconds, b.source, b.device_id, b.heart_rate_bpm, b.hrv_rmssd_ms, "
+                + "b.respiration_rate_bpm, b.skin_temperature_c, b.eda_microsiemens, b.steps, b.quality_score, b.received_at "
+                + "FROM biometric_records b LEFT JOIN devices d ON d.id = b.device_id "
+                + "WHERE b.user_id = :user AND b.recorded_at >= :from AND b.recorded_at <= :to AND " + family
+                + " ORDER BY b.recorded_at DESC, b.id LIMIT :limit";
+        return jdbc.sql(sql)
+                .param("user", userId).param("from", utc(from)).param("to", utc(to)).param("limit", limit)
+                .query(BiometricStore::map).list();
+    }
+
     /** "day|SOURCE" of every daily summary of this person in the range: those days are closed for new records. */
     Set<String> rolledUpDays(UUID userId, LocalDate from, LocalDate to) {
         Set<String> out = new HashSet<>();

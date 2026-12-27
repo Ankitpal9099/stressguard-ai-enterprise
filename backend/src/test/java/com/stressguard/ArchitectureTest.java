@@ -19,10 +19,10 @@ import org.junit.jupiter.api.Test;
  *   shared  &lt;-  audit  &lt;-  orgs  &lt;-  users  &lt;-  auth
  *   shared  &lt;-  audit  &lt;-  consent
  *   shared  &lt;-  audit  &lt;-  devices
- *   shared  &lt;-  audit  &lt;-  { consent, devices }  &lt;-  biometrics
+ *   shared  &lt;-  audit  &lt;-  { consent, devices }  &lt;-  biometrics  &lt;-  analysis   (analysis also uses consent)
  * </pre>
  * An arrow means "may depend on the one it points to". Nothing may point the other way. The wellness modules
- * (consent, devices, biometrics) know nothing of organisations, users or sign-in, and those know nothing of them.
+ * (consent, devices, biometrics, analysis) know nothing of organisations, users or sign-in, and those know nothing of them.
  */
 class ArchitectureTest {
 
@@ -45,7 +45,7 @@ class ArchitectureTest {
         noClasses().that().resideInAPackage("com.stressguard.shared..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "com.stressguard.audit..", "com.stressguard.orgs..", "com.stressguard.users..", "com.stressguard.auth..",
-                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -54,7 +54,7 @@ class ArchitectureTest {
         noClasses().that().resideInAPackage("com.stressguard.audit..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "com.stressguard.orgs..", "com.stressguard.users..", "com.stressguard.auth..",
-                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -62,7 +62,7 @@ class ArchitectureTest {
     void orgsDoNotKnowUsersOrAuthOrTheWellnessModules() {
         noClasses().that().resideInAPackage("com.stressguard.orgs..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.users..", "com.stressguard.auth..",
-                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -70,7 +70,7 @@ class ArchitectureTest {
     void usersDoNotKnowAuthOrTheWellnessModules() {
         noClasses().that().resideInAPackage("com.stressguard.users..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.auth..",
-                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -78,7 +78,7 @@ class ArchitectureTest {
     void authDoesNotKnowTheWellnessModules() {
         noClasses().that().resideInAPackage("com.stressguard.auth..")
                 .should().dependOnClassesThat().resideInAnyPackage(
-                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.consent..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -86,11 +86,11 @@ class ArchitectureTest {
     void consentAndDevicesKnowNeitherEachOtherNorTheRestOfTheApplication() {
         noClasses().that().resideInAPackage("com.stressguard.consent..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.orgs..", "com.stressguard.users..",
-                        "com.stressguard.auth..", "com.stressguard.devices..", "com.stressguard.biometrics..")
+                        "com.stressguard.auth..", "com.stressguard.devices..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
         noClasses().that().resideInAPackage("com.stressguard.devices..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.orgs..", "com.stressguard.users..",
-                        "com.stressguard.auth..", "com.stressguard.consent..", "com.stressguard.biometrics..")
+                        "com.stressguard.auth..", "com.stressguard.consent..", "com.stressguard.biometrics..", "com.stressguard.analysis..")
                 .check(production);
     }
 
@@ -98,7 +98,24 @@ class ArchitectureTest {
     void biometricsOnlyKnowSharedAuditConsentAndDevices() {
         noClasses().that().resideInAPackage("com.stressguard.biometrics..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.orgs..", "com.stressguard.users..",
-                        "com.stressguard.auth..")
+                        "com.stressguard.auth..", "com.stressguard.analysis..")
+                .check(production);
+    }
+
+    /** The analysis sends a person's summaries to another service: it may read them only through the biometrics module and may know nothing else. */
+    @Test
+    void analysisOnlyKnowsSharedAuditConsentAndBiometrics() {
+        noClasses().that().resideInAPackage("com.stressguard.analysis..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.stressguard.orgs..", "com.stressguard.users..",
+                        "com.stressguard.auth..", "com.stressguard.devices..")
+                .check(production);
+    }
+
+    /** Only the analysis module may talk to the AI engine: no other class opens an HTTP connection with the engine's key. */
+    @Test
+    void onlyTheAnalysisModuleUsesTheEngineSettings() {
+        noClasses().that().resideOutsideOfPackages("com.stressguard.analysis..", "com.stressguard.shared.config..")
+                .should().dependOnClassesThat().haveFullyQualifiedName("com.stressguard.shared.config.StressGuardProperties$AiEngine")
                 .check(production);
     }
 
@@ -148,7 +165,7 @@ class ArchitectureTest {
     void everyRestControllerIsInsideAFeatureModule() {
         classes().that().areAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
                 .should().resideInAnyPackage("com.stressguard.audit", "com.stressguard.orgs", "com.stressguard.users", "com.stressguard.auth",
-                        "com.stressguard.consent", "com.stressguard.devices", "com.stressguard.biometrics")
+                        "com.stressguard.consent", "com.stressguard.devices", "com.stressguard.biometrics", "com.stressguard.analysis")
                 .check(production);
     }
 }

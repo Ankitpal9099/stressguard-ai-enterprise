@@ -93,6 +93,9 @@ class RbacTest extends TwoCompanyTest {
                         "source", "USER_ENTERED", "heartRateBpm", 70))), t)));
         m.put("GET /api/v1/biometrics", new Rule(SELF_SERVICE, t -> api.get(b + "/biometrics", t)));
         m.put("GET /api/v1/biometrics/daily", new Rule(SELF_SERVICE, t -> api.get(b + "/biometrics/daily", t)));
+        m.put("POST /api/v1/analyses", new Rule(SELF_SERVICE, t -> api.post(b + "/analyses", api.map("basis", "MEASURED"), t)));
+        m.put("GET /api/v1/predictions", new Rule(SELF_SERVICE, t -> api.get(b + "/predictions", t)));
+        m.put("DELETE /api/v1/predictions", new Rule(SELF_SERVICE, t -> api.delete(b + "/predictions", t)));
         return m;
     }
 
@@ -101,6 +104,7 @@ class RbacTest extends TwoCompanyTest {
         // sending summaries needs consent: everybody who may send gives it first, so that a refusal can only mean "not your role"
         for (Role role : SELF_SERVICE) {
             assertThat(api.put("/api/v1/consents/BIOMETRIC_PROCESSING", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
+            assertThat(api.put("/api/v1/consents/STRESS_ANALYSIS", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
         }
         int checks = 0;
         for (var entry : rules().entrySet()) {

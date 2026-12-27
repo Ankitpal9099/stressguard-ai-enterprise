@@ -1,4 +1,4 @@
-package com.stressguard.auth;
+package com.stressguard.shared.web;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
@@ -6,10 +6,11 @@ import java.util.function.LongSupplier;
 /**
  * Counts requests per key in fixed time windows. It lives in the memory of ONE application instance: with
  * several instances each has its own counters (a shared store such as Redis comes in a later phase).
+ * Used for the sign-in endpoints (per client address) and for the analysis (per person).
  */
-final class FixedWindowRateLimiter {
+public final class FixedWindowRateLimiter {
 
-    record Decision(boolean allowed, long retryAfterSeconds) {
+    public record Decision(boolean allowed, long retryAfterSeconds) {
     }
 
     private record Window(long startMillis, int count) {
@@ -22,13 +23,13 @@ final class FixedWindowRateLimiter {
     private final LongSupplier clock;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
-    FixedWindowRateLimiter(int limit, long windowMillis, LongSupplier clock) {
+    public FixedWindowRateLimiter(int limit, long windowMillis, LongSupplier clock) {
         this.limit = limit;
         this.windowMillis = windowMillis;
         this.clock = clock;
     }
 
-    Decision hit(String key) {
+    public Decision hit(String key) {
         long now = clock.getAsLong();
         if (windows.size() > MAX_KEYS) {
             windows.values().removeIf(w -> now - w.startMillis() >= windowMillis);

@@ -1,8 +1,8 @@
-# Deployment (Phase 3 and Phase 5; the AI engine test copy is section 7)
+# Deployment (Phase 3 and Phase 5; the AI engine test copy is section 7; connecting the two is section 8)
 
 **Honest status:** a **local development database** (`docker-compose.yml`) and a **Dockerfile for the backend** (`backend/Dockerfile`, tested once on one PC, see `TESTING.md` section 4b) are provided. There are **no** Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
-**There is no production hosting.** What exists since 2026-12-26 are three **test copies**: the backend on one PC with a temporary public link (section 5), the backend on **Vercel with a free Neon database** (section 6, `https://stressguard-api.vercel.app`), and the **AI engine on Vercel** (section 7, `https://stressguard-ai-engine.vercel.app`; it is not connected to the backend). A Render Blueprint exists but was **never applied** (section 4). The hosting decision for real use (budget, provider, region, backup) is still open. **No real personal data may be put in either test copy.**
+**There is no production hosting.** What exists since 2026-12-26 are three **test copies**: the backend on one PC with a temporary public link (section 5), the backend on **Vercel with a free Neon database** (section 6, `https://stressguard-api.vercel.app`), and the **AI engine on Vercel** (section 7, `https://stressguard-ai-engine.vercel.app`; since 2026-12-26 the backend copy calls it, section 8). A Render Blueprint exists but was **never applied** (section 4). The hosting decision for real use (budget, provider, region, backup) is still open. **No real personal data may be put in either test copy.**
 
 ## 1. What exists
 
@@ -64,7 +64,7 @@ CREATE ROLE stressguard_app   LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREA
 CREATE DATABASE stressguard OWNER stressguard_owner;
 ```
 
-- [ ] Start the application once: Flyway applies `V1`-`V6` as the owner. Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
+- [ ] Start the application once: Flyway applies `V1`-`V7` as the owner. Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
 - [ ] Take a **backup before every upgrade**: from now on the database holds personal data, and an upgrade is a migration that cannot be undone by the application.
 - [ ] Verify as the application role that without a tenant context `select count(*) from users` returns `0` and that `delete from users` is refused (the smoke test in `TESTING.md` shows how).
 - [ ] Backups and a restore test. None are provided.
@@ -170,17 +170,39 @@ Settings (production; **names only**):
 
 | Name | Purpose |
 |---|---|
-| `STRESSGUARD_AI_API_KEY` | random, 64 hex characters, made for this copy only, stored as a Vercel secret value. It was **not saved anywhere else and cannot be read back**. Nobody holds it now |
+| `STRESSGUARD_AI_API_KEY` | random, 64 hex characters, stored as a Vercel secret value. **Replaced on 2026-12-26** (section 8). The new value was made in memory, written to both projects and **not saved anywhere else or printed**; it cannot be read back and nobody holds it. The first key was lost the same way |
 | `PORT` | `8080`, added by mistake: the Python runtime does not use it. Vercel's tool will not remove it without a human's approval (harmless) |
 
-What is public: `/health`, `/v1/model`, `/docs`, `/openapi.json`. `POST /v1/analyze` needs the key. **To call it for real** (for example from the backend later) a **new key** must be generated and set in both places.
+What is public: `/health`, `/v1/model`, `/docs`, `/openapi.json`. `POST /v1/analyze` needs the key. The backend copy calls it with the key set in both places (section 8). A new key means setting it in both projects and deploying both again.
 
 What it is and is not:
 
 - It has **no database and stores nothing.** The runtime logs hold only a request id, the number of records and the status (checked in the real logs: no measured values, no key).
-- **No real personal data may be sent to it.** The backend is not connected, no consent check exists, and the engine's accuracy on people is unknown.
+- **No real personal data may be sent to it.** The backend copy checks two consents before it sends anything, but the engine's accuracy on people is unknown and this is a test copy.
 - **Cost:** Vercel Hobby, $0, no card. What happens when a free limit is used up was **not checked**.
 - **Cold start and speed:** see `TESTING.md` 7f (measured once). A scheduled "keep warm" call was not set up.
 - **No rate limit.** Anyone can send requests with wrong keys and use up free CPU hours (a 256-bit key cannot be guessed). No load test. Hobby terms for a company-named account were not read.
 
-To take it down: delete the project `stressguard-ai-engine` in the Vercel dashboard (Settings, Delete Project). There is nothing else to delete.
+To take it down: delete the project `stressguard-ai-engine` in the Vercel dashboard (Settings, Delete Project). There is nothing else to delete. (The backend would then answer every analysis with `503 ANALYSIS_UNAVAILABLE`; nothing else breaks.)
+
+## 8. Connecting the backend to the AI engine (done on the test copies, 2026-12-26)
+
+The backend calls the engine only for `POST /api/v1/analyses` (`ARCHITECTURE.md` section 8.1). Settings of the backend (names only; all optional, but the address and the key come **together**):
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `STRESSGUARD_AI_ENGINE_URL` | address of the engine, for example `https://stressguard-ai-engine.vercel.app`. **HTTPS is required**; plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. No user name, query or fragment in it | empty (analysis answers 503 `ANALYSIS_NOT_CONFIGURED`) |
+| `STRESSGUARD_AI_ENGINE_API_KEY` | the engine's `STRESSGUARD_AI_API_KEY`, at least 32 characters. Keep it in the secret store of the platform. It is sent in a header and never logged or printed | empty |
+| `STRESSGUARD_AI_ENGINE_CONNECT_TIMEOUT` / `..._READ_TIMEOUT` | ISO-8601 durations | `PT3S` / `PT30S` |
+| `STRESSGUARD_AI_ENGINE_MAX_RECORDS` | most summaries sent per analysis (100 to 20000; the newest are kept) | `12000` |
+| `STRESSGUARD_ANALYSIS_REQUESTS_PER_MINUTE` | analyses per person per minute (in one instance's memory) | `6` |
+
+The application **refuses to start** with only one of address and key, with a key shorter than 32 characters, or with a non-local `http://` address.
+
+**How the key was set on the two test copies** (no value was ever printed or saved): one command generated a random 64-character key in memory and passed it on standard input to `vercel env update STRESSGUARD_AI_API_KEY` (engine project) and `vercel env add STRESSGUARD_AI_ENGINE_API_KEY` (backend project, secret); `STRESSGUARD_AI_ENGINE_URL` was added as a plain setting. Vercel applies a changed setting only to **new** deployments, so both projects were deployed again by hand (`vercel deploy --prod --yes`, engine first). The engine's new deployment uses the new key; the old value was replaced (not tested: nobody knows the old value to try it). No setting was removed. Results: `TESTING.md` section 8.
+
+**To rotate the key later:** do the same in this order: set the new key on the backend, set it on the engine, deploy the engine, deploy the backend. Between the last two steps analyses answer `502 ANALYSIS_BAD_RESPONSE` (the engine refuses the old key); nothing is stored then.
+
+**On the free Vercel plan** a function that runs too long is cut off by the platform whatever the backend's read time-out says. An analysis of 1,215 summaries took about one second end to end in the live check; **the longest analysis (12,000 summaries) was not tried live**, and the cold start of both services together after a long pause was **not measured** (`TESTING.md` 8e).
+
+**Data on the live test copy from the check:** two made-up demo persons (1,215 and 30 `SIMULATED` summaries on a SIMULATOR device, e-mail addresses ending in `@example.test`) exist in the Neon database. The API has no way to delete an account or summaries, so it stays until the database is deleted or reset. No real person's data was used.

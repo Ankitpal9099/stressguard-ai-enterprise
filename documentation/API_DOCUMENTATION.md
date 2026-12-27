@@ -1,4 +1,4 @@
-# API documentation (Phase 3 and Phase 5; the AI engine API is at the end)
+# API documentation (Phase 3, Phase 5 and the analysis of Phase 4; the AI engine's own API is at the end)
 
 Base path: `/api/v1`. All bodies are JSON. The machine-readable description (OpenAPI 3) is served by the running application:
 
@@ -7,7 +7,7 @@ Base path: `/api/v1`. All bodies are JSON. The machine-readable description (Ope
 
 Both are public in this phase (see the limits in `SECURITY.md`).
 
-This API has **42 endpoints** (32 from Phase 3, 10 from Phase 5). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
+This API has **45 endpoints** (32 from Phase 3, 10 from Phase 5, 3 for the analysis). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
 
 ## Authentication
 
@@ -92,7 +92,7 @@ Nothing here is a medical measurement. The values are what the device reported; 
 
 ### Consent
 
-Biometric summaries are only accepted from a person who gave consent for the purpose `BIOMETRIC_PROCESSING`. Purposes: `BIOMETRIC_PROCESSING`, `AGGREGATE_SHARING` (for group views, Phase 7).
+Biometric summaries are only accepted from a person who gave consent for the purpose `BIOMETRIC_PROCESSING`. An analysis needs that consent **and** `STRESS_ANALYSIS`. Purposes: `BIOMETRIC_PROCESSING`, `STRESS_ANALYSIS` (sending a person's own signals to the analysis service and keeping the result), `AGGREGATE_SHARING` (for group views, Phase 7).
 
 - `GET /consents` returns one entry per purpose and the `currentPolicyVersion`. A purpose never answered shows `granted: false`.
 - `PUT /consents/{purpose}` with `{ "granted": true, "policyVersion": "1" }`. The version must be the current one (otherwise 409 `POLICY_VERSION_MISMATCH`: show the person the current notice and ask again). Every change is a **new** row in an append-only log; saying the same thing twice writes nothing.
@@ -134,6 +134,36 @@ Answer: `{ "received": 2, "accepted": 2, "duplicates": 0 }`.
 - `GET /biometrics/daily?from=&to=&source=&page=&size=` - your daily summaries (what remains after the raw ones expire), newest day first. `from` and `to` are dates (`2026-12-25`), both inclusive.
 
 Both only ever return your own rows, whatever the filters say.
+
+## Analysis (the connection to the AI engine)
+
+Permissions `ANALYSIS_RUN_OWN`, `PREDICTION_READ_OWN`, `PREDICTION_DELETE_OWN`: Org Admin, HR manager, branch manager, employee and individual, **never the Super Admin**. Everything concerns **your own** data only; there is no parameter that names another person. How it works inside: `ARCHITECTURE.md` section 8.1.
+
+### `POST /analyses`
+
+Both fields are optional (the body may be empty): `basis` is `MEASURED` (default: real readings and values you typed in) or `SIMULATED` (demo readings; the two are never mixed), `asOf` is the moment to analyse (default now; not more than 5 minutes ahead, not older than the retention period). Needs consent for `BIOMETRIC_PROCESSING` and `STRESS_ANALYSIS`.
+
+```json
+{ "basis": "MEASURED", "asOf": "2026-12-26T10:00:00Z" }
+```
+
+| Answer | When |
+|---|---|
+| `201` | a result was made and stored. `status: "OK"`, `predictionId`, `basis`, `asOf`, `input` (`recordsSent`, `historyTruncated`, `historyDays`, `maxRecords`), `model` (`name`, `version`, `clinicallyValidated`), `prediction` (`stressIndex` 0 to 100, `level` LOW / MODERATE / HIGH, `confidence`, `dataBasis`, `inputRecordCount`, `windowStart`, `windowEnd`, `explanation`), `reasons`, `baselines`, `anomalies`, `trend`, `recommendations`, `dataQuality`, `disclaimer` (the engine's own checked answer, see below) |
+| `200` | not enough data: `status: "INSUFFICIENT_DATA"`, `reasons` says why (`NO_RECORDS`, `BASELINE_NOT_READY`, ...), **no `prediction`, nothing is stored** |
+| `400 VALIDATION_FAILED` | bad `asOf` (future, too old, not a date) or an unknown `basis` |
+| `403 CONSENT_REQUIRED` | a consent is missing (the message names which) |
+| `429 ANALYSIS_RATE_LIMITED` | more than 6 analyses in a minute for this person (setting `STRESSGUARD_ANALYSIS_REQUESTS_PER_MINUTE`) |
+| `503 ANALYSIS_NOT_CONFIGURED` | the server has no engine address or key |
+| `503 ANALYSIS_UNAVAILABLE` | the engine cannot be reached, is too slow, or reported a server error |
+| `502 ANALYSIS_BAD_RESPONSE` | the engine refused the call or its answer failed a check (unknown or unregistered model, number out of range, wrong data family, ...). Nothing is stored |
+
+The error text never contains anything the engine said. The answer for the same data is the same every time (the formula is fixed); **`confidence` is data sufficiency, not the probability of being right**, and `stressIndex` is a wellness indicator relative to *your own* usual resting state. It is not a medical measurement, not a diagnosis, and must not be used for decisions about employment.
+
+### `GET /predictions` and `DELETE /predictions`
+
+- `GET /predictions?from=&to=&page=&size=` - your stored results, newest first (`from` inclusive, `to` exclusive, on the start of the analysed window). Each item: `id`, `windowStart`, `windowEnd`, `stressIndex`, `level`, `confidence`, `dataBasis`, `inputRecordCount`, `model` (name, version, `clinicallyValidated`), `explanation`, `createdAt`.
+- `DELETE /predictions` - deletes **all** your stored results and answers `{ "deleted": n }` (audited by count only). Withdrawing `STRESS_ANALYSIS` consent does not delete them; this does.
 
 ## Lists
 
@@ -184,7 +214,7 @@ Invoke-RestMethod -Uri "$base/auth/me" -Headers @{ Authorization = "Bearer $($au
 
 ## AI engine API (Phase 4, a separate service)
 
-The AI engine is **not** part of the 42-endpoint backend API above and has its own address. It has three endpoints; details and the method are in `ai-engine/README.md`. It is interactive at `/docs` and described at `/openapi.json`.
+The AI engine is **not** part of the 45-endpoint backend API above and has its own address. The backend calls its `POST /v1/analyze` for the analysis above; people never call it. It has three endpoints; details and the method are in `ai-engine/README.md`. It is interactive at `/docs` and described at `/openapi.json`.
 
 | Endpoint | Auth | Purpose |
 |---|---|---|

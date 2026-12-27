@@ -22,7 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
         "stressguard.security.auth-requests-per-minute=100000",
         "stressguard.invitations.expose-token=true",
         "stressguard.bootstrap.admin-email=" + IntegrationTest.PLATFORM_ADMIN_EMAIL,
-        "stressguard.bootstrap.admin-password=" + IntegrationTest.PLATFORM_ADMIN_PASSWORD})
+        "stressguard.bootstrap.admin-password=" + IntegrationTest.PLATFORM_ADMIN_PASSWORD,
+        "stressguard.ai-engine.url=${stressguard.test.engine-url}",
+        "stressguard.ai-engine.api-key=" + FakeEngine.KEY,
+        "stressguard.ai-engine.requests-per-minute=100000"})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 
@@ -39,6 +42,9 @@ public abstract class IntegrationTest {
         registry.add("spring.flyway.url", Database.POSTGRES::getJdbcUrl);
         registry.add("spring.flyway.user", () -> Database.OWNER);
         registry.add("spring.flyway.password", () -> Database.OWNER_PASSWORD);
+        // the AI engine is a stand-in on this machine (see FakeEngine); its address is only known at run time
+        // (a test that needs NO engine writes its own @SpringBootTest properties; see AnalysisNotConfiguredTest)
+        registry.add("stressguard.test.engine-url", FakeEngine::url);
     }
 
     @Autowired

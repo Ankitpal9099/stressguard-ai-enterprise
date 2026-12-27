@@ -7,5 +7,11 @@ public enum ConsentPurpose {
     BIOMETRIC_PROCESSING,
 
     /** The person's data may count in group statistics (never shown on its own). Used from Phase 7 on. */
-    AGGREGATE_SHARING
+    AGGREGATE_SHARING,
+
+    /**
+     * The person's own summaries may be sent to the analysis service (the AI engine) and the result stored. A separate
+     * decision from BIOMETRIC_PROCESSING: a person may let the service keep their data without having it analysed.
+     */
+    STRESS_ANALYSIS
 }

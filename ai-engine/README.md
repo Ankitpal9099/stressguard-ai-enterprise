@@ -23,7 +23,7 @@ A **transparent formula, not a trained model.** Nothing is learned from data. Ea
 | Machine learning (scikit-learn, XGBoost), deep learning (PyTorch), MLflow | **Not built.** They need labelled data of real people and extra downloads. Not started. |
 | Signals: HR, HRV, respiration, skin temperature, EDA, activity (steps) | **Used.** |
 | Signals: resting HR, sleep duration and quality, user-reported stress | **Not used.** The data model has no sleep or self-report fields yet (the resting baseline is computed from rest windows instead). |
-| Stores predictions, baselines, model versions in the database | **Not built.** The engine is stateless. The Java backend does not call it yet, and the empty tables `stress_predictions`, `user_baselines`, `model_versions` stay empty. |
+| Stores predictions, baselines, model versions in the database | **Not by the engine, which is stateless.** Since 2026-12-26 the Java backend calls it for one person at a time (only with two consents, only signals, answer checked) and stores the result itself in `stress_predictions`; the model card is registered in `model_versions` by a migration. `user_baselines` stays empty (the engine uses median and MAD, the table has mean and standard deviation). See `documentation/ARCHITECTURE.md` 8.1. |
 
 ## How one answer is made
 

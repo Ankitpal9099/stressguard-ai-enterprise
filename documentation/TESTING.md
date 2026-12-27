@@ -1,20 +1,20 @@
-# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7)
+# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7; its connection to the backend is in section 8)
 
 Everything on this page comes from real runs on the development PC (Windows 11, JDK 21, Docker Desktop, PostgreSQL 16 in a container). Nothing is estimated. At the end there is a list of what was **not** tested.
 
 ## 1. Result
 
 ```
-mvn verify  (backend), last full run, after the final change to any file
-Tests run: 222, Failures: 0, Errors: 0, Skipped: 0
-BUILD SUCCESS      Total time: 57.9 s
+mvn test  (backend), last full run, after the final change to any file (2026-12-26, after the connection to the AI engine)
+Tests run: 256, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS      Total time: 01:14 min
 ```
 
-The run before it, made before the last two small changes (an explicit settings block in `application.yml` and one more test), was 221 tests, 0 failures, 1 min 02 s. The run time varies with the PC; these are two measurements, not a promise. Phase 3 ended with 134 tests, Phase 5 adds 88.
+Before the connection the suite had 222 tests (last run 57.9 s). The connection adds 34 tests and changes 7 existing ones (section 8a). The run time varies with the PC; these are measurements, not a promise. Phase 3 ended with 134 tests, Phase 5 added 88, the connection adds 34.
 
 | Test class | Tests | Needs database | What it proves |
 |---|---:|:-:|---|
-| `ArchitectureTest` | 14 | no | module boundaries (also for the three wellness modules), no cycles, controllers never touch repositories or return entities, **only the retention code may create the background-job identity**, only platform access and start-up may create the platform scope |
+| `ArchitectureTest` | 16 | no | module boundaries (also for the four wellness modules), no cycles, controllers never touch repositories or return entities, **only the retention code may create the background-job identity**, only platform access and start-up may create the platform scope; **the analysis module knows only shared, audit, consent and biometrics; only it uses the engine settings** |
 | `SharedUnitTest` | 10 | no | random tokens, SHA-256 against a known test vector, e-mail normalising, the tenant context (restored after use, after an error, never leaks into another thread; the person and the job identity) |
 | `ConfigDefaultsTest` | 4 | no | safe defaults apply when only the secret is given; the JWT secret has no default; retention has minimums; **the environment variable names written in the documentation really change the settings** (against the real `application.yml`) |
 | `PasswordServiceTest` | 4 | no | Argon2id hash with the OWASP minimum cost and random salt, right/wrong password, password policy, decoy check |
@@ -22,11 +22,11 @@ The run before it, made before the last two small changes (an explicit settings 
 | `RoleRulesTest` | 4 | no | who may assign which role |
 | `SlugTest` | 4 | no | organisation slug generation |
 | `DatabaseSecurityTest` | 18 | yes | row-level security, grants, composite keys and audit triggers on all 16 protected tables, **straight against PostgreSQL as the real application role** |
-| `PersonalDataSecurityTest` | 14 | yes | **Phase 5, straight against PostgreSQL**: a person sees only their own rows and nobody else (not the organisation, not the platform scope); the consent log is append-only even for the owner; only the retention identity can delete summaries; read-only tables; value ranges; source/device rules; model cards |
+| `PersonalDataSecurityTest` | 15 | yes | **Phase 5, straight against PostgreSQL**: a person sees only their own rows and nobody else (not the organisation, not the platform scope); the consent log is append-only even for the owner; only the retention identity can delete summaries; read-only tables; value ranges; source/device rules; model cards; **a stored analysis result can be inserted and deleted by its own person only and never edited** |
 | `MigrationTest` | 10 | yes | **Phase 5**: an empty database migrates to the latest version; all 16 specified tables exist; every table has a primary key; every foreign key of the new tables has an index; composite keys; forced row-level security; grants; **upgrade from version 3 with existing data**; migrating twice changes nothing |
 | `StartOrderTest` | 3 | yes | **Phase 5**: with a missing or too-short secret the application stops **and the database stays empty**; with good settings it migrates and starts |
 | `TenantIsolationTest` | 12 | yes | two companies try every endpoint on each other (including devices and the personal-data endpoints): no leak, no difference between "other company's id" and "id that does not exist" |
-| `RbacTest` | 9 | yes | 6 roles x 36 endpoints; no token = 401; suspension and role change act immediately |
+| `RbacTest` | 9 | yes | 6 roles x 39 endpoints; no token = 401; suspension and role change act immediately |
 | `AuthFlowTest` | 22 | yes | register, login, lockout, refresh rotation, theft detection, change password, headers |
 | `TokenAttackTest` | 12 | yes | forged, expired, altered, `alg: none`, wrong algorithm, wrong issuer tokens |
 | `StructureAndPeopleTest` | 14 | yes | branches, departments, invitations, role rules, last admin |
@@ -37,10 +37,15 @@ The run before it, made before the last two small changes (an explicit settings 
 | `DeviceApiTest` | 8 | yes | **Phase 5**: register, list with filters, rename, revoke (idempotent), unique active names, a revoked device cannot be renamed, another person's device is a 404 |
 | `BiometricIngestionTest` | 21 | yes | **Phase 5**: consent required; person from the sign-in only; every range; all-or-nothing batches with `records[i].field` errors; limits (1 to 1000, future, too old, already rolled up); duplicates skipped and first write wins; the four source labels; listing with filters and paging; nothing of another person; audit holds counts only |
 | `RetentionTest` | 6 | yes | **Phase 5**, at a fixed pretend date: old raw rows become one daily summary per person, day and source and are deleted (counts add up, gaps not counted); a second run changes nothing; daily summaries expire later; audit holds counts only; a failure rolls **everything** back and is reported; exactly one scheduled task exists with the daily schedule and no API can start it |
-| `ApiContractTest` | 7 | yes | **Phase 5**: the OpenAPI description lists exactly the 42 real endpoints and describes every response; public/protected in the description matches the real rules; **one error shape** across 14 kinds of failure (400, 401, 403, 404, 405, 409 ...); `X-Request-Id` is echoed and a hostile id is replaced; every list has the same shape and limit; totals add up across pages |
-| **Total** | **222** | | 43 without a database, 179 with |
+| `ApiContractTest` | 7 | yes | **Phase 5**: the OpenAPI description lists exactly the 45 real endpoints and describes every response; public/protected in the description matches the real rules; **one error shape** across 14 kinds of failure (400, 401, 403, 404, 405, 409 ...); `X-Request-Id` is echoed and a hostile id is replaced; every list has the same shape and limit; totals add up across pages |
+| `AiEngineClientTest` | 10 | no | **Connection**: what the client refuses to start with (plain HTTP, half-set, short key, credentials in the address); how the address is built; the key never printed; what is sent (no id, no device, only signals; numbers stay numbers; a gap carries no values); engine absent, slow, redirecting, sending too much, or answering errors: always a clear error that repeats nothing the engine said |
+| `AnalysisApiTest` | 15 | yes | **Connection**: the good path (stored once, with its model card and explanation); only signals leave and the key travels in a header; both consents needed and the engine not called without them; withdrawing stops new analyses but results stay until deleted; not enough data and no data are honest answers and store nothing; real and demo data never mixed; a moment in the past ignores later summaries; impossible requests refused before anything is sent; a person or company named in the request is ignored; **17 kinds of untrustworthy engine answer** are refused and nothing is stored; engine errors give clear codes; **no database connection is held while the engine works**; the audit log holds counts, never the result |
+| `AnalysisIsolationTest` | 2 | yes | **Connection**: colleagues, administrators, HR, another company and the Super Admin never see or delete a person's results; naming somebody else in the body, the address or headers changes nothing |
+| `AnalysisLimitsTest` | 3 | yes | **Connection**, own application context with small limits: the sixth analysis in a minute is refused for that person only; a slow engine ends in a clear error within the time limit; more summaries than the limit sends the **newest** and says so |
+| `AnalysisNotConfiguredTest` | 1 | yes | **Connection**, own context without engine settings: the application starts and the analysis answers 503 `ANALYSIS_NOT_CONFIGURED`; everything else works |
+| **Total** | **256** | | 55 without a database, 201 with |
 
-How the tests run: a single PostgreSQL 16 container is started by Testcontainers for the whole test run. Flyway applies the six real migrations as an owner role. The application connects as `stressguard_app`, the same kind of restricted role used in production (not a superuser, no table ownership, no row-level-security bypass). The test passwords exist only inside that throw-away container. `MigrationTest` and `StartOrderTest` start extra throw-away databases of their own so they can begin with an empty one. The data in the tests is made up by the tests and labelled as such; no real device was connected.
+How the tests run: a single PostgreSQL 16 container is started by Testcontainers for the whole test run. Flyway applies the seven real migrations as an owner role. The application connects as `stressguard_app`, the same kind of restricted role used in production (not a superuser, no table ownership, no row-level-security bypass). The test passwords exist only inside that throw-away container. `MigrationTest` and `StartOrderTest` start extra throw-away databases of their own so they can begin with an empty one. The data in the tests is made up by the tests and labelled as such; no real device was connected.
 
 ## 2. The first runs were not all green (honest history)
 
@@ -96,7 +101,7 @@ After every one of these the changed file was restored and compared byte for byt
 
 ## 4. Real-configuration smoke test (Phase 5 run)
 
-The 222 tests use test settings. A separate manual check runs the application with its **real configuration path** (`application.yml` + environment variables + the database from `docker-compose.yml`). The script used a throw-away database from `docker-compose.yml` (port 55432) with random one-time passwords, started the application on port 18080 from the compiled classes with JDK 21, and removed everything afterwards. Phase 5 run, one run, all expected results on the first attempt:
+The automated tests use test settings. A separate manual check runs the application with its **real configuration path** (`application.yml` + environment variables + the database from `docker-compose.yml`). The script used a throw-away database from `docker-compose.yml` (port 55432) with random one-time passwords, started the application on port 18080 from the compiled classes with JDK 21, and removed everything afterwards. Phase 5 run, one run, all expected results on the first attempt:
 
 | Check | Result |
 |---|---|
@@ -383,8 +388,83 @@ What went wrong first, in order:
 - **Anything about real people**: accuracy, sensitivity, specificity, calibration of the 0 to 100 scale and the three levels, bias between groups, different sensors. No labelled data exists.
 - **Load and performance**: one request at a time on one PC. No concurrency, no memory measurement, no limit for the largest request (20,000 records) was run.
 - **The Dockerfile** was never built, not even once: the base image `python:3.12-slim` is not on this PC and was not downloaded without asking. The live copy does **not** use it (Vercel's Python runtime runs the code), so the live check says nothing about the image.
-- **The connection to the backend**: it does not exist. No consent check happens, nothing is stored.
-- **Per-user authentication**: there is one shared key. Key rotation was not tested. The live key cannot be read back (nobody holds it); using the engine for real needs a new key on both sides.
+- **The connection to the backend** is tested in section 8 (its own list of what was not tested is 8g).
+- **Per-user authentication**: there is one shared key. The key was replaced once on 2026-12-26 (section 8f); the new live key cannot be read back (nobody holds it).
 - **Cold start after a long pause, free-plan limits, abuse** (no rate limit, wrong keys are accepted as requests), and **Vercel's Python runtime under concurrency**: not tested.
 - **Other Python or library versions**: only the exact versions listed in `requirements.txt` were used.
 - **Code coverage** was not measured.
+
+## 8. The connection of the backend to the AI engine (run 2026-12-26)
+
+### 8a. The checkpoints that had to change (and the first run)
+
+The main code was written first and the whole suite was run **before** any test was touched: **222 tests ran, 10 failed.** Every failure was a deliberate checkpoint of the form "the schema or the list of endpoints changed, say so on purpose", not a bug. Each was then changed with a reason:
+
+| Existing test | Why it failed | What changed |
+|---|---|---|
+| `ArchitectureTest` (1 test, 2 violations) | two new controllers in a module it did not know | the allowed modules; two new rules (analysis knows only 4 modules; only analysis uses the engine settings) |
+| `MigrationTest` (4) | now 7 migrations; 15 more permission rows; one more allowed `DELETE` table | the counts and the list of tables with `DELETE` (the same upgrade test failed a second time later, on the model card row, see 8b) |
+| `PersonalDataSecurityTest` (1) | "nothing may insert into `stress_predictions`" is no longer true | replaced by a stronger test: own insert and delete work; a colleague's, another company's, the job's, no context, and any `UPDATE` are refused |
+| `RbacTest` (1) | three new endpoints | three rows (all `SELF_SERVICE`); every person role also gets the new consent |
+| `TenantIsolationTest` (1) | three endpoints not yet in the isolation list | listed, and **really covered** by `AnalysisIsolationTest` (not just listed) |
+| `ApiContractTest` (1) | 45 endpoints | the count |
+| `ConsentApiTest` (1) | three purposes | the count |
+
+### 8b. Mistakes of mine along the way (all in test code or test setup)
+
+- First full run of the new tests: **256 tests, 2 problems.** (1) `MigrationTest.upgradingFromVersion3...` still expected `model_versions` to be empty after the upgrade; V7 puts the model card there. (2) `AnalysisNotConfiguredTest` did not start: it tried to blank the engine address in a second `@DynamicPropertySource`, but the base class's one was applied after and won, so the application saw an address without a key and (correctly) **refused to start**. The base class now passes the address through a placeholder, and the test writes its own full settings.
+- Two compile errors (a constant in the wrong class; a role passed where text was expected).
+- `FakeEngine` (a small HTTP server on this PC) answers with **recordings of the real engine** (`src/test/resources/engine/*.json`, made by running the Python code on made-up people), not invented answers, so the Java side is tested against the real contract.
+
+### 8c. Mutation check: 14 deliberate breaks of the new code, 14 caught
+
+Each break was put into the real code, the relevant tests were run, and the code was put back (its SHA-1 was compared before and after).
+
+| # | Break | Caught by |
+|--:|---|---|
+| M01 | no `STRESS_ANALYSIS` consent check | `AnalysisApiTest` (2 tests) |
+| M02 | no `BIOMETRIC_PROCESSING` check in the analysis | `AnalysisApiTest` |
+| M03 | an unregistered model is accepted | `AnalysisApiTest` (untrustworthy answers) |
+| M04 | the clinical claim is not compared with the registry | same |
+| M05 | the data family of the answer is not checked | same |
+| M06 | the index range is not checked | same |
+| M07 | the device id leaves with the signals | `AiEngineClientTest`, `AnalysisApiTest` |
+| M08 | redirects are followed | `AiEngineClientTest` (2 tests) |
+| M09 | the index goes into the audit log | `AnalysisApiTest` |
+| M10 | demo readings are sent as real ones | `AnalysisApiTest` |
+| M11 | a database connection is held during the engine call | `AnalysisApiTest` |
+| M12 | the application role may `UPDATE` stored results (V7) | `PersonalDataSecurityTest` |
+| M13 | the newest records are dropped instead of the oldest | `AnalysisLimitsTest` |
+| M14 | the per-person limit is never applied | `AnalysisLimitsTest` |
+
+These are the breaks I thought of; a break nobody thought of can still survive.
+
+### 8d. The real thing on this PC (22 of 22 checks)
+
+The real backend (the built jar), the real Python engine (uvicorn) and a throw-away PostgreSQL 16 container, all started and stopped by one script with random secrets that were never printed. Three made-up people (two on a SIMULATOR device, one on a made-up band): the backend's answer was **identical to the engine's own answer for the same records** (index, level, confidence, explanation), for example 19.87 LOW and 97.44 HIGH for the SIMULATED people (the numbers differ slightly from section 7 because heart rate is stored as a whole number, so the same rounding was used on both sides). Also checked: the model card in the database equals the engine's own card; without the second consent every analysis is refused; too little history gives `INSUFFICIENT_DATA` and stores nothing; no data gives `NO_RECORDS` without calling the engine; a person reads and deletes only their own results; withdrawing the consent refuses new analyses; **with the engine stopped the answer is `503 ANALYSIS_UNAVAILABLE` in 0.05 s and nothing is stored**; the audit log holds counts only; the engine key and the passwords appear in no log. Each analysis of 1,215 summaries took 0.07 to 0.18 s end to end on this PC.
+
+### 8e. The live test copies (16 of 16 checks)
+
+Backend `https://stressguard-api.vercel.app` and engine `https://stressguard-ai-engine.vercel.app`, after the key was replaced and both were deployed again (`DEPLOYMENT.md` section 8). One made-up demo person with 1,215 `SIMULATED` summaries on a SIMULATOR device (a second one with 30 summaries was added for the later warm check). Nothing was labelled `MEASURED` on the live copy: that would pass made-up numbers off as readings.
+
+- The live engine refuses a call without a key and with a wrong key (401); `/health` and `/v1/model` work.
+- The live backend refuses the analysis without the second consent (403), then answers 201 with **97.44 HIGH, identical to the same code run locally** (the live engine key is unknown to this script, so the comparison is with a local copy of the same code, not with a direct call to the live engine). Labelled `SIMULATED`, model card attached, `clinicallyValidated: false`, disclaimer present.
+- Two analyses were listed and deleted by the person; after withdrawing the consent the analysis is refused. The live OpenAPI description lists **45** endpoints.
+- **Speed** (both services warm, from this PC): the first analysis took 0.89 s, the second 0.46 s. About half an hour later both were **still warm** (backend health 0.5 s; an analysis that had to call the engine 0.39 s), so a **real cold start of the pair, and Vercel's time limit for a long call, were not measured**. (After a deploy the backend alone needed 15 to 19 s to start in earlier checks, section 4f.)
+- **Runtime logs** of both projects (last 30 minutes, 2 and 110 lines): the engine logs a request id, the number of records and the status; the backend logs start-up lines and the web server's first-request lines from the health check, nothing from the analyses. No 64-character key, no `heartRate`, no `stressIndex`, no index value, no password, no e-mail address, no `Authorization`. The backend's start-up log does print the database host name (known limit 41 in `SECURITY.md`).
+
+### 8f. Key replacement
+
+The old engine key was unreadable, so a new random key was made in memory and set on both projects without being printed or saved (`DEPLOYMENT.md` section 8). `vercel env update` and `vercel env add` worked without a human approval; no setting was removed. This shows that replacing the key works. It does **not** show what happens to a request that arrives between the two deployments (it would be refused with 502, by design).
+
+### 8g. NOT tested (do not assume it works)
+
+- **Real people, real wearables, real accuracy**: nothing about whether the index means anything for a person.
+- **Load, many people at once, the largest analysis**: the biggest live analysis had 1,215 summaries; the limit is 12,000 (about 2.8 MB). Vercel's time limit for long calls on the free plan was not reached and not measured.
+- **The rate limit across several backend instances** (it is per instance, in memory) and its behaviour after a restart.
+- **A wrong or old key on the live pair** (refused by the engine; the backend turns the 401 into 502): covered on this PC by the fake engine, not live.
+- **TLS details** between the two Vercel services (certificate checks are the JVM's defaults) and the platform's own network paths.
+- **The `Dockerfile` of the engine** (never built) and the backend image after this change (the jar was built and run directly; the live copy builds its own image from the backend `Dockerfile` and worked).
+- **Several analyses at the same moment for the same person** (no test starts two at once).
+- **Code coverage** was not measured.
+

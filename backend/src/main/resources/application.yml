@@ -56,6 +56,15 @@ stressguard:
     cron: "${STRESSGUARD_RETENTION_CRON:0 30 3 * * *}"
     raw-days: ${STRESSGUARD_RETENTION_RAW_DAYS:90}
     daily-summary-days: ${STRESSGUARD_RETENTION_DAILY_SUMMARY_DAYS:730}
+  ai-engine:
+    # The separate analysis service (ai-engine/). Both values are needed, otherwise the analysis answers 503.
+    # Plain http is accepted for localhost only: a person's summaries must not cross a network unencrypted.
+    url: ${STRESSGUARD_AI_ENGINE_URL:}
+    api-key: ${STRESSGUARD_AI_ENGINE_API_KEY:}
+    connect-timeout: ${STRESSGUARD_AI_ENGINE_CONNECT_TIMEOUT:PT3S}
+    read-timeout: ${STRESSGUARD_AI_ENGINE_READ_TIMEOUT:PT30S}
+    max-records: ${STRESSGUARD_AI_ENGINE_MAX_RECORDS:12000}
+    requests-per-minute: ${STRESSGUARD_ANALYSIS_REQUESTS_PER_MINUTE:6}
 
 server:
   port: ${PORT:8080}

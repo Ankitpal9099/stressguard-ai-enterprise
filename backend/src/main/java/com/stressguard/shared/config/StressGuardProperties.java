@@ -1,6 +1,7 @@
 package com.stressguard.shared.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,7 +23,8 @@ public record StressGuardProperties(
         @Valid @DefaultValue Invitations invitations,
         @Valid @DefaultValue Bootstrap bootstrap,
         @Valid @DefaultValue Privacy privacy,
-        @Valid @DefaultValue Retention retention) {
+        @Valid @DefaultValue Retention retention,
+        @Valid @DefaultValue AiEngine aiEngine) {
 
     /** What the person agrees to when they give consent. */
     public record Privacy(
@@ -45,6 +47,34 @@ public record StressGuardProperties(
             @DefaultValue("90") @Min(7) int rawDays,
             /** Daily summaries older than this are deleted. */
             @DefaultValue("730") @Min(30) int dailySummaryDays) {}
+
+    /**
+     * The separate AI engine that analyses a person's own summaries. It is off until BOTH the address and the key are
+     * given (the analysis then answers 503 ANALYSIS_NOT_CONFIGURED). The key comes from the environment and is never
+     * printed: toString() hides it.
+     */
+    public record AiEngine(
+            /** Base address, for example https://stressguard-ai-engine.vercel.app. Plain http is accepted for localhost only. */
+            String url,
+            /** Sent in the header X-Api-Key. At least 32 characters. */
+            String apiKey,
+            @DefaultValue("PT3S") Duration connectTimeout,
+            /** The whole call, including the engine's own start-up after a long pause. */
+            @DefaultValue("PT30S") Duration readTimeout,
+            /** At most this many summaries (the newest) are sent per analysis. The engine accepts up to 20000. */
+            @DefaultValue("12000") @Min(100) @Max(20000) int maxRecords,
+            /** Per person and per minute. Each analysis is a call to another service. */
+            @DefaultValue("6") @Min(1) int requestsPerMinute) {
+
+        public boolean configured() {
+            return url != null && !url.isBlank() && apiKey != null && !apiKey.isBlank();
+        }
+
+        @Override
+        public String toString() {
+            return "AiEngine[url=" + url + ", apiKey=" + (apiKey == null || apiKey.isBlank() ? "(none)" : "(hidden)") + "]";
+        }
+    }
 
     public record Security(
             /** Key that signs access tokens (HS256). At least 32 characters. Comes from the environment. */

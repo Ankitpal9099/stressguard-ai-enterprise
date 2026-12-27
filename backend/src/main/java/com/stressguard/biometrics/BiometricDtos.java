@@ -70,6 +70,13 @@ public final class BiometricDtos {
             Instant receivedAt) {
     }
 
+    /**
+     * A person's own summaries as the analysis needs them: oldest first. truncated is true when there were more than
+     * were asked for, in which case the OLDEST ones were left out (the analysis then sees a shorter history).
+     */
+    public record OwnRecords(List<BiometricResponse> records, boolean truncated) {
+    }
+
     /** What remains of a day after the raw summaries expired. One row per day (UTC) and source. */
     public record DailySummaryResponse(
             LocalDate day,

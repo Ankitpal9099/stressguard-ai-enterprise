@@ -2,6 +2,42 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - the backend is connected to the AI engine (2026-12-26)
+
+### Added
+
+- **`POST /api/v1/analyses`, `GET /api/v1/predictions`, `DELETE /api/v1/predictions`** (45 endpoints now, were 42). A person asks for an analysis of **their own** recent summaries; the backend sends only the signals to the engine over HTTPS, checks the answer field by field, and stores the result for that person only. Real (`MEASURED`) and demo (`SIMULATED`) data are never sent together. Not enough data is a normal answer (200, no number, nothing stored). New module `com.stressguard.analysis`.
+- **A third consent purpose, `STRESS_ANALYSIS`**, separate from `BIOMETRIC_PROCESSING`. An analysis needs both; each can be withdrawn alone.
+- **Migration `V7__ai_engine_connection.sql`**: the new purpose; three permissions (`ANALYSIS_RUN_OWN`, `PREDICTION_READ_OWN`, `PREDICTION_DELETE_OWN`) for the five roles that are people (never the Super Admin); the engine's model card as one row of `model_versions`; `INSERT` and `DELETE` (no `UPDATE`) on `stress_predictions` for the application role.
+- **Settings** `STRESSGUARD_AI_ENGINE_URL`, `..._API_KEY`, `..._CONNECT_TIMEOUT`, `..._READ_TIMEOUT`, `..._MAX_RECORDS`, `STRESSGUARD_ANALYSIS_REQUESTS_PER_MINUTE` (`.env.example`, `DEPLOYMENT.md` section 8). The application refuses to start with half-set or unsafe values.
+- A per-person limit on analyses (default 6 a minute); `FixedWindowRateLimiter` moved from `auth` to `shared.web` so both can use it.
+- 34 new tests (256 in total), a 14-break mutation check (14 of 14 caught), a run of the real jar with the real Python engine and a throw-away PostgreSQL (22 of 22 checks), and a live check of both Vercel test copies (16 of 16). `TESTING.md` section 8.
+- **Live test copies**: the engine key was replaced (new random key set on both Vercel projects, never printed or saved) and both were deployed again by hand. The backend copy now calls the engine copy.
+
+### Changed
+
+- 7 existing tests had to change on purpose (an architecture rule, migration counts, a privilege test, the role matrix, the isolation list, the endpoint count, the consent list); the first full run after the main change failed in exactly these 10 places and nowhere else (`TESTING.md` 8a).
+- `ARCHITECTURE.md`, `API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`, `SECURITY.md` (new limits 35 to 41), `DEPLOYMENT.md` (section 8), `README.md`, `ai-engine/README.md`.
+
+### Fixed
+
+- Nothing in the application code was found broken by the tests. Two test-setup mistakes of mine were fixed (`TESTING.md` 8b).
+
+### Not built (and why)
+
+- **`user_baselines`**: the engine's baseline is a median and a median absolute deviation; the table holds mean and standard deviation. Storing one as the other would mislabel it.
+- **`wellness_recommendations`**: there is no endpoint to read or dismiss them, so storing them would be a table nobody can use. They are returned in the answer only.
+- **Expiry of stored results**: none. Only the person's own delete-all removes them (limit 37 in `SECURITY.md`).
+- **Retries, a circuit breaker, a queue**: a failed analysis is an error the person can repeat.
+
+### Found, not fixed
+
+- One shared key between backend and engine, no per-caller identity, no rate limit in the engine (limit 36).
+- The per-person limit is in one instance's memory.
+- The privacy notice text for the new purpose does not exist (limits 26 and 35).
+- The API has no way to delete the made-up demo person (or any account) from the live database.
+- Still the same: the engine's accuracy on people is not measured, its index is jumpy, no load test.
+
 ## Unreleased - AI engine, first version (Phase 4) (2026-12-26)
 
 ### Added
@@ -25,7 +61,7 @@ Format: newest first. Version numbers are placeholders until the first release.
 - Trained models (scikit-learn, XGBoost, PyTorch), SHAP, MLflow: they need labelled data of real people, which does not exist, and extra downloads. A model trained on made-up data would prove nothing.
 - Sleep and user-reported stress as inputs: the data model has no such fields.
 - Model performance tracking: there is nothing to track without labels.
-- The connection to the backend: no client, no consent check, no migration giving the application role `INSERT` on `stress_predictions`, `user_baselines`, `model_versions`; those tables stay empty.
+- The connection to the backend: no client, no consent check, no migration giving the application role `INSERT` on `stress_predictions`, `user_baselines`, `model_versions`; those tables stay empty. (Done in the entry above.)
 
 ### Found, not fixed
 

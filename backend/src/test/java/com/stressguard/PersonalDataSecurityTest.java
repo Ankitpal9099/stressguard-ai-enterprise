@@ -376,11 +376,6 @@ class PersonalDataSecurityTest {
     void tablesThatNothingWritesYetAreReadOnlyForTheApplicationRole() throws Exception {
         UUID org = org();
         Person p = person(org);
-        UUID model = model();
-        try (Connection c = as(p)) {
-            assertThatThrownBy(() -> update(c, "INSERT INTO stress_predictions (org_id, user_id, model_version_id, window_start, window_end, stress_index, level, confidence, data_basis, input_record_count) "
-                    + "VALUES (?, ?, ?, ?, ?, 40, 'LOW', 0.5, 'MEASURED', 1)", org, p.id(), model, T0, T0.plusMinutes(5))).satisfies(t -> assertSqlState(t, PRIVILEGE));
-        }
         for (String sql : List.of(
                 "INSERT INTO user_baselines (org_id, user_id, metric, mean_value, std_dev, sample_count, window_days) VALUES ('%1$s', '%2$s', 'HEART_RATE', 60, 5, 10, 7)",
                 "INSERT INTO wellness_recommendations (org_id, user_id, category, title, body, origin) VALUES ('%1$s', '%2$s', 'BREAK', 't', 'b', 'MANUAL')",
@@ -391,6 +386,52 @@ class PersonalDataSecurityTest {
                 assertThatThrownBy(() -> update(c, sql.formatted(org, p.id()))).as(sql).satisfies(t -> assertSqlState(t, PRIVILEGE));
             }
         }
+    }
+
+    /**
+     * V7: the analysis stores a result for the signed-in person. The database allows exactly that: add a row for yourself,
+     * read your own, delete your own. Not a row for someone else, not an edit (a result is what was said at that moment), not
+     * for an organisation without a person, not for a background job, and nobody else sees or deletes it.
+     */
+    @Test
+    void aStoredResultCanBeAddedAndDeletedByItsPersonOnlyAndNeverEdited() throws Exception {
+        UUID org = org();
+        Person ann = person(org);
+        Person ben = person(org);
+        UUID model = model();
+        String insert = "INSERT INTO stress_predictions (org_id, user_id, model_version_id, window_start, window_end, stress_index, level, confidence, data_basis, input_record_count) "
+                + "VALUES (?, ?, ?, ?, ?, 40, 'LOW', 0.5, 'MEASURED', 1)";
+
+        try (Connection c = as(ann)) {
+            assertThat(update(c, insert, org, ann.id(), model, T0, T0.plusMinutes(5))).as("their own result").isEqualTo(1);
+            assertThatThrownBy(() -> update(c, insert, org, ben.id(), model, T0, T0.plusMinutes(5))).as("a result for a colleague")
+                    .satisfies(t -> assertSqlState(t, PRIVILEGE));
+            assertThatThrownBy(() -> update(c, "UPDATE stress_predictions SET stress_index = 1")).as("a result is never edited")
+                    .satisfies(t -> assertSqlState(t, PRIVILEGE));
+            assertThat(Database.count(c, "SELECT count(*) FROM stress_predictions")).isEqualTo(1);
+        }
+        try (Connection c = as(ben)) {
+            assertThat(Database.count(c, "SELECT count(*) FROM stress_predictions")).as("a colleague sees nothing").isZero();
+            assertThat(update(c, "DELETE FROM stress_predictions")).as("and deletes nothing").isZero();
+        }
+        try (Connection c = asOrgOnly(org)) {
+            assertThat(Database.count(c, "SELECT count(*) FROM stress_predictions")).as("the organisation as such sees nothing").isZero();
+            assertThatThrownBy(() -> update(c, insert, org, ann.id(), model, T0, T0.plusMinutes(5))).satisfies(t -> assertSqlState(t, PRIVILEGE));
+            assertThat(update(c, "DELETE FROM stress_predictions")).isZero();
+        }
+        try (Connection c = asJob()) {
+            assertThat(Database.count(c, "SELECT count(*) FROM stress_predictions")).as("not even the retention job").isZero();
+            assertThat(update(c, "DELETE FROM stress_predictions")).isZero();
+        }
+        try (Connection c = Database.app()) { // no context at all
+            assertThat(Database.count(c, "SELECT count(*) FROM stress_predictions")).isZero();
+            assertThatThrownBy(() -> update(c, insert, org, ann.id(), model, T0, T0.plusMinutes(5))).satisfies(t -> assertSqlState(t, PRIVILEGE));
+        }
+        assertThat(Database.ownerCount("SELECT count(*) FROM stress_predictions WHERE user_id = ?", ann.id())).isEqualTo(1);
+        try (Connection c = as(ann)) {
+            assertThat(update(c, "DELETE FROM stress_predictions")).as("they may delete their own").isEqualTo(1);
+        }
+        assertThat(Database.ownerCount("SELECT count(*) FROM stress_predictions WHERE user_id = ?", ann.id())).isZero();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.stressguard.auth;
 
+import com.stressguard.shared.web.FixedWindowRateLimiter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

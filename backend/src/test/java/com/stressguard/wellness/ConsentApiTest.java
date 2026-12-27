@@ -16,7 +16,7 @@ class ConsentApiTest extends WellnessTestBase {
 
         assertThat(r.status()).isEqualTo(200);
         assertThat(r.json().path("currentPolicyVersion").asString()).isEqualTo(POLICY);
-        assertThat(r.json().path("items").size()).as("one entry per purpose").isEqualTo(2);
+        assertThat(r.json().path("items").size()).as("one entry per purpose").isEqualTo(3);
         for (var item : r.json().path("items")) {
             assertThat(item.path("granted").asBoolean()).as(item.path("purpose").asString()).isFalse();
             assertThat(item.path("renewalNeeded").asBoolean()).isFalse();

@@ -1,6 +1,7 @@
 package com.stressguard.auth;
 
 import com.stressguard.shared.config.StressGuardProperties;
+import com.stressguard.shared.web.FixedWindowRateLimiter;
 import com.stressguard.shared.web.RequestIdFilter;
 import java.util.List;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;

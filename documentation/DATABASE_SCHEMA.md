@@ -1,4 +1,4 @@
-# Database schema (Phase 3 and Phase 5)
+# Database schema (Phase 3, Phase 5 and the connection of the AI engine)
 
 PostgreSQL 16. The schema is owned by Flyway migrations in `backend/src/main/resources/db/migration`. Hibernate only *validates* it (`ddl-auto=validate`). Never edit an applied migration; add a new one.
 
@@ -10,6 +10,7 @@ PostgreSQL 16. The schema is owned by Flyway migrations in `backend/src/main/res
 | `V4__wellness_schema.sql` | the nine remaining tables of the specification, plus one helper table (daily summaries) |
 | `V5__wellness_row_level_security.sql` | per-person row-level security, the retention-job exception, privileges |
 | `V6__wellness_permissions.sql` | four permissions for a person's own consent, devices and summaries |
+| `V7__ai_engine_connection.sql` | the third consent purpose `STRESS_ANALYSIS`, three permissions (`ANALYSIS_RUN_OWN`, `PREDICTION_READ_OWN`, `PREDICTION_DELETE_OWN`) for the five roles that are people, the model card of the engine as one row of `model_versions`, and `INSERT`, `DELETE` on `stress_predictions` for the application role (no `UPDATE`) |
 
 **All 16 tables of the specification exist** (section 12 of the master prompt). `MigrationTest` checks this by name against an empty database. Three more tables exist besides them: `role_permissions` (the link table between roles and permissions), `refresh_tokens` and `one_time_tokens` (sign-in), and the Phase 5 helper `biometric_daily_summaries`.
 
@@ -23,14 +24,14 @@ PostgreSQL 16. The schema is owned by Flyway migrations in `backend/src/main/res
 | 6 | `permissions` | V1, V3 | no (reference data) |
 | 7 | `devices` | V4 | yes (Phase 5) |
 | 8 | `biometric_records` | V4 | yes (Phase 5) |
-| 9 | `stress_predictions` | V4 | **no** - the AI engine (Phase 4) exists but is stateless and not connected to the backend |
-| 10 | `user_baselines` | V4 | **no** - same (the engine returns baselines, nothing stores them yet) |
+| 9 | `stress_predictions` | V4, V7 | **yes** (V7: the analysis inserts a person's own result; the person deletes their own) |
+| 10 | `user_baselines` | V4 | **no** - the engine uses median and MAD, the table has mean and standard deviation: storing one in the other would mislabel it |
 | 11 | `wellness_recommendations` | V4 | **no** - Phase 6 |
 | 12 | `notifications` | V4 | **no** - Phase 6 |
 | 13 | `reports` | V4 | **no** - Phase 7 |
 | 14 | `audit_logs` | V1 | yes |
 | 15 | `consent_records` | V4 | yes (Phase 5) |
-| 16 | `model_versions` | V4 | **no** - same (the engine publishes its model card at `GET /v1/model`, nothing stores it yet) |
+| 16 | `model_versions` | V4, V7 | one row inserted **by the migration V7** (the engine's model card). The application only reads it |
 
 The tables nothing writes yet are real, constrained and protected (policies, foreign keys, indexes, tests), but the application role has only `SELECT` on them. The migration of the phase that starts writing a table adds the privilege together with its tests. There is no endpoint and no dummy data for them, on purpose.
 
@@ -89,7 +90,7 @@ erDiagram
     consent_records {
         bigint id PK
         uuid user_id FK
-        varchar purpose "BIOMETRIC_PROCESSING, AGGREGATE_SHARING"
+        varchar purpose "BIOMETRIC_PROCESSING, STRESS_ANALYSIS, AGGREGATE_SHARING"
         boolean granted
         varchar policy_version
     }
@@ -161,7 +162,7 @@ All primary keys are `uuid` (the audit log and the consent log use a `bigint` id
 | `roles` | `SUPER_ADMIN`, `ORG_ADMIN`, `BRANCH_MANAGER`, `HR_MANAGER`, `EMPLOYEE`, `INDIVIDUAL` |
 | `permissions` | 20 permission codes (for example `USER_CREATE`, `AUDIT_READ_ORG`, `BIOMETRIC_WRITE_OWN`) |
 | `role_permissions` | which role has which permission |
-| `model_versions` | one row per trained model with its model card: algorithm, intended use, training data, metrics, limitations, `clinically_validated` (only allowed with a `validation_reference`), at most one `ACTIVE` version per model name. No personal data, so no `org_id`. Empty: nothing writes it yet |
+| `model_versions` | one row per trained model with its model card: algorithm, intended use, training data, metrics, limitations, `clinically_validated` (only allowed with a `validation_reference`), at most one `ACTIVE` version per model name. No personal data, so no `org_id`. Since V7 it holds one row, `personal-baseline-deviation` 1.0.0, algorithm `ROBUST_Z_WEIGHTED`, `ACTIVE`, `clinically_validated = false`, metrics `accuracy: not measured`. The application only reads it; a new model version is a new migration |
 
 ### Tenant tables of Phase 3 (all have row-level security, enabled and forced)
 
@@ -183,7 +184,7 @@ All primary keys are `uuid` (the audit log and the consent log use a `bigint` id
 | `consent_records` | **append-only**. One row per decision: `purpose`, `granted`, `policy_version`, `ip`. The newest row per person and purpose is the current state. Triggers refuse UPDATE, DELETE and TRUNCATE for every role, the owner included |
 | `biometric_records` | One row = one **summary** of one window (`recorded_at` is the start, `window_seconds` 1 to 3600, normally 60). Every measure may be empty, because devices differ: heart rate, HRV (RMSSD), respiration rate, skin temperature, EDA, steps; plus `quality_score` and `received_at`. `source` says where it came from (see below) |
 | `biometric_daily_summaries` | What remains of a day after the raw rows expired: one row per person, UTC day and source (`sample_count`, averages, heart-rate min and max, steps total). Never mixes sources. Written and expired only by the retention job |
-| `stress_predictions` | `stress_index` 0 to 100 (a **wellness indicator, not a medical measurement**), `level` LOW / MODERATE / HIGH, `confidence`, `data_basis` MEASURED / USER_ENTERED / SIMULATED / MIXED, `model_version_id`, `explanation` jsonb. Empty: nothing writes it yet |
+| `stress_predictions` | `stress_index` 0 to 100 (a **wellness indicator, not a medical measurement**), `level` LOW / MODERATE / HIGH, `confidence`, `data_basis` MEASURED / USER_ENTERED / SIMULATED / MIXED, `model_version_id`, `explanation` jsonb. Written since V7 by the analysis, one row per analysis that produced a number (never for `INSUFFICIENT_DATA`); a row is never edited. The person lists and deletes their own |
 | `user_baselines` | one row per person and metric (mean, standard deviation, sample count, window). Empty: nothing writes it yet |
 | `wellness_recommendations` | `category` (BREATHING, BREAK, MOVEMENT, SLEEP, HYDRATION, SOCIAL, OTHER), `title`, `body`, `origin` RULE_BASED / MODEL / MANUAL, optional link to the prediction it is based on, `status`. Empty until Phase 6 |
 | `notifications` | `type`, `title`, `body`, `channel` IN_APP / EMAIL / PUSH, `status` UNREAD / READ / DISMISSED. The text must never contain a biometric value (a rule for the code that will write it; the database does not check it). Empty until Phase 6 |
@@ -273,7 +274,8 @@ Least privilege, granted in `V2` and `V5`:
 | `consent_records` | SELECT, INSERT (and the triggers refuse everything else) |
 | `biometric_records` | SELECT, INSERT, DELETE; **no UPDATE** - a record is never edited. The DELETE only works for the retention job (policy) |
 | `biometric_daily_summaries` | SELECT, INSERT, DELETE; no UPDATE. Only the retention job can insert or delete (policy) |
-| `stress_predictions`, `user_baselines`, `wellness_recommendations`, `notifications`, `reports` | SELECT only, until the phase that writes them |
+| `stress_predictions` | SELECT, INSERT, DELETE; **no UPDATE** - a result is what was said at that moment. Both policies need `user_id = app_user()`, so the person can insert and delete only their own |
+| `user_baselines`, `wellness_recommendations`, `notifications`, `reports` | SELECT only, until the phase that writes them |
 
 Consequences, all covered by tests: the application cannot delete people, devices or organisations, cannot change an `org_id` or an e-mail address, cannot edit or erase audit history, cannot edit a measurement, and cannot rewrite what a person consented to.
 

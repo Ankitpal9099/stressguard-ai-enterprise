@@ -1,6 +1,6 @@
 # StressGuard AI Enterprise
 
-A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today the backend core (Phase 3), the database and API for personal wellness data (Phase 5) and a first, transparent version of the AI engine (Phase 4) exist.** The AI engine is not connected to the backend yet.
+A platform for **voluntary, consent-based stress monitoring** for individuals and organisations. It is built in phases. **Today the backend core (Phase 3), the database and API for personal wellness data (Phase 5) and a first, transparent version of the AI engine (Phase 4) exist, and since 2026-12-26 the backend can ask the engine about a person's own summaries (on their request, with two consents).**
 
 > **Not a medical device.** StressGuard does not diagnose any condition and must never be used to make decisions about employment, pay or discipline. Stress estimates (in later phases) are wellness indicators only.
 
@@ -9,21 +9,22 @@ A platform for **voluntary, consent-based stress monitoring** for individuals an
 | Area | State |
 |---|---|
 | Backend core (accounts, organisations, branches, departments, people, six roles, audit log) | **Built and tested** |
-| PostgreSQL schema: all 16 tables of the specification, row-level security, six Flyway migrations, ER diagram | **Built and tested** (migrations apply to an empty database and upgrade cleanly from version 3) |
+| PostgreSQL schema: all 16 tables of the specification, row-level security, seven Flyway migrations, ER diagram | **Built and tested** (migrations apply to an empty database and upgrade cleanly from version 3) |
 | Consent, devices, biometric summaries (validated, paged, filtered), daily retention job | **Built and tested** with made-up data. **No real wearable has been connected** |
-| One error format, OpenAPI description of all 42 endpoints | **Built and contract-tested** |
-| Automated tests | **222 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
-| Stress predictions, baselines, recommendations, notifications, reports, model versions | tables exist, **nothing writes them yet** (later phases) |
+| One error format, OpenAPI description of all 45 endpoints | **Built and contract-tested** |
+| Automated tests | **256 tests, all passing** on a real PostgreSQL 16 (see `documentation/TESTING.md`) |
+| Stress predictions (the analysis result of one person, `POST /analyses`) and the engine's model card | **Written and read by the backend**, private to the person; the result is a wellness indicator, **not a medical measurement** |
+| Baselines, recommendations, notifications, reports | tables exist, **nothing writes them yet** (later phases) |
 | Frontend (Next.js) | not built |
-| AI engine, first version (`ai-engine/`: Python, FastAPI, NumPy): personal baseline, 0-100 wellness index with an exact per-signal explanation, anomaly flags, daily trend with one-day forecast, generic rule-based suggestions | **Built and tested** with made-up data (70 tests). It is a **fixed formula, not a trained model**. Its accuracy on people is **not measured**. It is **not connected to the backend** and stores nothing |
+| AI engine, first version (`ai-engine/`: Python, FastAPI, NumPy): personal baseline, 0-100 wellness index with an exact per-signal explanation, anomaly flags, daily trend with one-day forecast, generic rule-based suggestions | **Built and tested** with made-up data (70 tests). It is a **fixed formula, not a trained model**. Its accuracy on people is **not measured**. It stores nothing itself. **The backend calls it** (two consents, only signals, answer checked, test copies on Vercel) |
 | Trained models (scikit-learn, XGBoost, PyTorch, SHAP, MLflow) | **not built**: they need labelled data of real people, which does not exist here |
-| Wearables, stress analytics, alerts, consent screens | not built |
+| Wearables, alerts, consent screens, any screen for the analysis | not built |
 | E-mail sending, password reset, MFA | not built |
 | Docker image of the backend | **Built and smoke-tested on one PC** (`documentation/TESTING.md` 4b-4e). Two **test copies** exist (one PC with a temporary link; Vercel with a free Neon database), no production hosting (`documentation/DEPLOYMENT.md`) |
 | Kubernetes, CI/CD, monitoring | not built |
 | Load test, penetration test | **not done** - so no claim about speed, capacity or being "unhackable" |
 
-**What data exists.** The API can store **summaries that a person sends about themselves** (heart rate, HRV, respiration, skin temperature, EDA, steps; one record per time window), each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. **The backend computes no stress score.** The separate AI engine (`ai-engine/`) can compute a wellness index from such summaries, but nothing sends it data yet and nothing stores its results. Personal data is private to the person, even inside their company: an administrator, an HR manager or the platform operator cannot read it (enforced by the database and tested). Group views as aggregates are planned, not built.
+**What data exists.** The API can store **summaries that a person sends about themselves** (heart rate, HRV, respiration, skin temperature, EDA, steps; one record per time window), each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. **The backend computes no stress score itself.** The separate AI engine (`ai-engine/`) computes a wellness index from such summaries; the backend sends it a person's own signals only when that person asks and has given two consents, checks the answer and stores the result for that person only. Personal data is private to the person, even inside their company: an administrator, an HR manager or the platform operator cannot read it (enforced by the database and tested). Group views as aggregates are planned, not built.
 
 The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives in its own repository and is unchanged. This repository is a fresh start.
 
@@ -37,6 +38,7 @@ The earlier single-page demo (FastAPI + plain JavaScript, synthetic data) lives 
 - Every important action is written to an append-only audit log.
 - Give or withdraw **consent** for processing your biometric data (the privacy-notice version is tracked; nothing is accepted without consent).
 - Register your devices and send **summaries** in validated batches; read them back with filters and paging. Old raw summaries are rolled up into daily summaries and deleted by a daily job (90 days by default).
+- Ask for an **analysis of your own recent summaries** (`POST /analyses`): needs two consents, sends only signals to the AI engine, returns a wellness index with an explanation and a disclaimer, stores it; read it back or delete all your results (`GET` / `DELETE /predictions`). Not enough data gives "not enough data", never an invented number.
 - Data of one organisation is **never** visible to another: this is enforced twice (application filters and database row-level security) and tested against every endpoint.
 
 ## Technology (verified versions)
@@ -98,7 +100,7 @@ mvn spring-boot:run
 
 ## Roadmap (agreed order)
 
-Phase 3 backend core (done) -> Phase 5 database and API (done) -> **Phase 4 AI engine (first version done, this state; next: connect it to the backend, then trained models once real labelled data exists)** -> Phase 2 professional UI and dashboard -> Phase 6 wearable integration -> Phase 7 enterprise administration -> Phase 8 security and privacy (MFA, encryption, rate limits per person, erasure and export, threat model, scans) -> Phase 9 automated testing and performance -> Phase 10 cloud and on-premise deployment. The order may change when the facts change. (Phase numbers follow the master prompt.)
+Phase 3 backend core (done) -> Phase 5 database and API (done) -> **Phase 4 AI engine (first version done and connected to the backend, this state; next: trained models once real labelled data exists)** -> Phase 2 professional UI and dashboard -> Phase 6 wearable integration -> Phase 7 enterprise administration -> Phase 8 security and privacy (MFA, encryption, rate limits per person, erasure and export, threat model, scans) -> Phase 9 automated testing and performance -> Phase 10 cloud and on-premise deployment. The order may change when the facts change. (Phase numbers follow the master prompt.)
 
 ## Rules this project follows
 

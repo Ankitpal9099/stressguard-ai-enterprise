@@ -102,7 +102,7 @@ class TenantIsolationTest extends TwoCompanyTest {
         UUID devB = betaDevice();
         String a = adminA.access();
 
-        for (String path : new String[] {"/devices?size=100", "/consents", "/biometrics?size=100", "/biometrics/daily?size=100",
+        for (String path : new String[] {"/devices?size=100", "/consents", "/biometrics?size=100", "/biometrics/daily?size=100", "/predictions?size=100",
                 "/biometrics?deviceId=" + devB, "/devices?type=BLE_HEART_RATE_BAND"}) {
             Api.Res r = api.get(BASE + path, a);
             assertThat(r.status()).as(path).isEqualTo(200);
@@ -308,7 +308,9 @@ class TenantIsolationTest extends TwoCompanyTest {
                 "GET /api/v1/platform/audit-logs",
                 // own data only: covered by theOwnDataEndpointsNeverShowOrAcceptAnotherOrganisationsData and the person-level tests
                 "GET /api/v1/consents", "PUT /api/v1/consents/{purpose}", "GET /api/v1/devices", "POST /api/v1/devices",
-                "GET /api/v1/biometrics", "POST /api/v1/biometrics", "GET /api/v1/biometrics/daily"));
+                "GET /api/v1/biometrics", "POST /api/v1/biometrics", "GET /api/v1/biometrics/daily",
+                // the analysis: AnalysisIsolationTest (another company, a colleague, an administrator, a smuggled person id)
+                "POST /api/v1/analyses", "GET /api/v1/predictions", "DELETE /api/v1/predictions"));
 
         assertThat(real).as("endpoints that exist but have no isolation probe: add one before shipping them")
                 .isEqualTo(covered);

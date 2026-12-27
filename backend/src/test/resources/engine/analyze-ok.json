@@ -1,0 +1,262 @@
+{
+  "anomalies": [
+    {
+      "direction": "HIGH",
+      "kind": "METRIC",
+      "message": "Heart rate is unusually high compared with your own resting normal (4.0 usual spreads away). Many harmless things can cause this.",
+      "metric": "HEART_RATE",
+      "score": 4.0
+    },
+    {
+      "direction": "HIGH",
+      "kind": "METRIC",
+      "message": "Breathing rate is unusually high compared with your own resting normal (4.0 usual spreads away). Many harmless things can cause this.",
+      "metric": "RESPIRATION_RATE",
+      "score": 4.0
+    },
+    {
+      "direction": "HIGH",
+      "kind": "METRIC",
+      "message": "Skin conductance is unusually high compared with your own resting normal (4.0 usual spreads away). Many harmless things can cause this.",
+      "metric": "EDA",
+      "score": 4.0
+    },
+    {
+      "direction": null,
+      "kind": "COMBINATION",
+      "message": "This combination of signals is unusual for you at rest, even if each one alone is not extreme. Many harmless things can cause this.",
+      "metric": null,
+      "score": 3.76
+    }
+  ],
+  "baselines": [
+    {
+      "meanValue": 69.99,
+      "metric": "HEART_RATE",
+      "sampleCount": 1200,
+      "source": "SIMULATED",
+      "stdDev": 3.4,
+      "windowDays": 28
+    },
+    {
+      "meanValue": 43.52,
+      "metric": "HRV_RMSSD",
+      "sampleCount": 1200,
+      "source": "SIMULATED",
+      "stdDev": 7.17,
+      "windowDays": 28
+    },
+    {
+      "meanValue": 14.01,
+      "metric": "RESPIRATION_RATE",
+      "sampleCount": 1200,
+      "source": "SIMULATED",
+      "stdDev": 0.78,
+      "windowDays": 28
+    },
+    {
+      "meanValue": 33.5,
+      "metric": "SKIN_TEMPERATURE",
+      "sampleCount": 1200,
+      "source": "SIMULATED",
+      "stdDev": 1.0,
+      "windowDays": 28
+    },
+    {
+      "meanValue": 2.0,
+      "metric": "EDA",
+      "sampleCount": 1200,
+      "source": "SIMULATED",
+      "stdDev": 0.29,
+      "windowDays": 28
+    }
+  ],
+  "dataQuality": {
+    "activityKnown": true,
+    "baselineRecordsUsed": 1200,
+    "gapsInWindow": 0,
+    "ignoredLowQuality": 0,
+    "recordsInWindow": 15,
+    "recordsReceived": 1215,
+    "recordsUsedInWindow": 15
+  },
+  "disclaimer": "This is a wellness indicator relative to your own usual resting state. It is not a medical device, not a diagnosis and has not been validated on people. If you feel unwell or distressed, please talk to a doctor or another qualified professional.",
+  "model": {
+    "algorithm": "ROBUST_Z_WEIGHTED",
+    "clinicallyValidated": false,
+    "intendedUse": "Show a person how far their current resting signals are from their own usual resting state, with an explanation, for personal wellness awareness.",
+    "limitations": [
+      "Not a medical device. No diagnosis, no clinical validation, no use for employment, insurance or disciplinary decisions.",
+      "Nothing is learned from data: the weights and thresholds are fixed design decisions that have not been fitted or validated. Its accuracy on real people has NOT been measured.",
+      "The score is relative to the person's own resting baseline. A person who is often stressed at rest gets a baseline that hides it, and the first days have no estimate at all.",
+      "Movement raises heart rate and skin conductance without stress. When step counts are missing, movement cannot be checked and the confidence is lowered.",
+      "Sleep, caffeine, illness, medication, and what the person reports about their own stress are not used (the data model does not hold them yet).",
+      "Wrist and chest sensors differ with fit, skin and temperature. Only a simple quality filter is applied.",
+      "The confidence value is data sufficiency and agreement between signals (0 to 1). It is NOT the probability that the estimate is right.",
+      "The daily trend and the one-day forecast are plain extrapolation of the person's own past and can be wrong, especially after a change of routine.",
+      "Results from SIMULATED data are labelled SIMULATED and only prove that the software works."
+    ],
+    "metrics": {
+      "accuracy": "not measured",
+      "note": "no labelled data of real people has been used or collected"
+    },
+    "name": "personal-baseline-deviation",
+    "trainingData": "None. Fixed formula (robust z-scores against the person's own baseline, weighted, logistic map). Nothing was fitted to any dataset.",
+    "validationReference": null,
+    "version": "1.0.0"
+  },
+  "prediction": {
+    "confidence": 0.73,
+    "dataBasis": "SIMULATED",
+    "explanation": {
+      "combinedDeviation": 3.43,
+      "ignoredMetrics": [],
+      "method": "Each signal is compared with the person's own resting baseline (robust z-score). The deviations, signed so that positive means towards arousal, are combined with fixed prior weights and mapped to 0-100.",
+      "metrics": [
+        {
+          "baselineCenter": 69.99,
+          "baselineSpread": 3.4,
+          "contribution": 1.0,
+          "currentValue": 84.12,
+          "deviationZ": 4.0,
+          "indexEffect": 7.93,
+          "metric": "HEART_RATE",
+          "stressDirectionZ": 4.0,
+          "unit": "bpm",
+          "weight": 0.25
+        },
+        {
+          "baselineCenter": 43.52,
+          "baselineSpread": 7.17,
+          "contribution": 0.92,
+          "currentValue": 21.54,
+          "deviationZ": -3.06,
+          "indexEffect": 6.85,
+          "metric": "HRV_RMSSD",
+          "stressDirectionZ": 3.06,
+          "unit": "ms",
+          "weight": 0.3
+        },
+        {
+          "baselineCenter": 2.0,
+          "baselineSpread": 0.29,
+          "contribution": 0.8,
+          "currentValue": 3.83,
+          "deviationZ": 4.0,
+          "indexEffect": 5.43,
+          "metric": "EDA",
+          "stressDirectionZ": 4.0,
+          "unit": "microsiemens",
+          "weight": 0.2
+        },
+        {
+          "baselineCenter": 14.01,
+          "baselineSpread": 0.78,
+          "contribution": 0.6,
+          "currentValue": 17.88,
+          "deviationZ": 4.0,
+          "indexEffect": 3.49,
+          "metric": "RESPIRATION_RATE",
+          "stressDirectionZ": 4.0,
+          "unit": "breaths/min",
+          "weight": 0.15
+        },
+        {
+          "baselineCenter": 33.5,
+          "baselineSpread": 1.0,
+          "contribution": 0.11,
+          "currentValue": 32.38,
+          "deviationZ": -1.11,
+          "indexEffect": 0.45,
+          "metric": "SKIN_TEMPERATURE",
+          "stressDirectionZ": 1.11,
+          "unit": "C",
+          "weight": 0.1
+        }
+      ],
+      "notes": [
+        "All inputs are SIMULATED demo data: this result only shows that the software works."
+      ]
+    },
+    "inputRecordCount": 15,
+    "level": "HIGH",
+    "stressIndex": 97.46,
+    "windowEnd": "2026-12-08T20:00:00Z",
+    "windowStart": "2026-12-08T19:45:00Z"
+  },
+  "reasons": [],
+  "recommendations": [
+    {
+      "body": "Sit comfortably. Breathe in for about four seconds and out for about six, for around five minutes. This is a general relaxation exercise, not a treatment.",
+      "category": "BREATHING",
+      "origin": "RULE_BASED",
+      "title": "Try a few minutes of slow breathing"
+    },
+    {
+      "body": "Step away from your work or screen for five to ten minutes, ideally somewhere quiet or outside.",
+      "category": "BREAK",
+      "origin": "RULE_BASED",
+      "title": "Take a short break"
+    },
+    {
+      "body": "Tiredness and short sleep often go together with these signals. A regular bedtime and less screen time before bed can help. This engine cannot see your sleep.",
+      "category": "SLEEP",
+      "origin": "RULE_BASED",
+      "title": "Look after your sleep tonight"
+    },
+    {
+      "body": "This is a wellness indicator, not a diagnosis. If you feel unwell or distressed, please talk to a doctor or another qualified professional.",
+      "category": "OTHER",
+      "origin": "RULE_BASED",
+      "title": "If you feel unwell, talk to a professional"
+    }
+  ],
+  "status": "OK",
+  "trend": {
+    "direction": "FALLING",
+    "forecast": {
+      "day": "2026-12-09",
+      "high": 20.0,
+      "interval": "80 % interval from the errors of this person's own past forecasts",
+      "low": 10.5,
+      "stressIndex": 15.2
+    },
+    "points": [
+      {
+        "day": "2026-12-01",
+        "stressIndex": 17.6
+      },
+      {
+        "day": "2026-12-02",
+        "stressIndex": 18.2
+      },
+      {
+        "day": "2026-12-03",
+        "stressIndex": 23.6
+      },
+      {
+        "day": "2026-12-04",
+        "stressIndex": 20.4
+      },
+      {
+        "day": "2026-12-05",
+        "stressIndex": 14.7
+      },
+      {
+        "day": "2026-12-06",
+        "stressIndex": 18.3
+      },
+      {
+        "day": "2026-12-07",
+        "stressIndex": 15.2
+      },
+      {
+        "day": "2026-12-08",
+        "stressIndex": 15.7
+      }
+    ],
+    "reasons": [],
+    "slopePerDay": -1.17,
+    "status": "OK"
+  }
+}

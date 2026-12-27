@@ -6,6 +6,7 @@ import com.stressguard.biometrics.BiometricDtos.BiometricBatchRequest;
 import com.stressguard.biometrics.BiometricDtos.BiometricResponse;
 import com.stressguard.biometrics.BiometricDtos.BiometricSample;
 import com.stressguard.biometrics.BiometricDtos.DailySummaryResponse;
+import com.stressguard.biometrics.BiometricDtos.OwnRecords;
 import com.stressguard.consent.ConsentPurpose;
 import com.stressguard.consent.ConsentService;
 import com.stressguard.devices.DeviceService;
@@ -119,6 +120,24 @@ public class BiometricService {
         Pageable pageable = PageResponse.pageable(page, size, Sort.unsorted());
         List<DailySummaryResponse> rows = store.dailyPage(me, from, to, source, pageable.getPageSize(), pageable.getOffset());
         return PageResponse.of(new PageImpl<>(rows, pageable, store.dailyCount(me, from, to, source)), r -> r);
+    }
+
+    /**
+     * The signed-in person's own summaries for the analysis, oldest first: at most {@code limit} of the NEWEST ones in
+     * [from, to], of one data family (simulated or real, never both). There is no person parameter, so this is not a way
+     * to read someone else's data, and the database policy filters the same way. The caller must have checked consent
+     * and permission.
+     */
+    @Transactional(readOnly = true)
+    public OwnRecords ownRecordsForAnalysis(Instant from, Instant to, boolean simulated, int limit) {
+        UUID me = CurrentUser.require().userId();
+        List<BiometricResponse> newestFirst = new java.util.ArrayList<>(store.newestOfFamily(me, from, to, simulated, limit + 1));
+        boolean truncated = newestFirst.size() > limit;
+        if (truncated) {
+            newestFirst.remove(newestFirst.size() - 1); // the extra one is the oldest
+        }
+        java.util.Collections.reverse(newestFirst);
+        return new OwnRecords(List.copyOf(newestFirst), truncated);
     }
 
     // ------------------------------------------------------------------------------------ the rules

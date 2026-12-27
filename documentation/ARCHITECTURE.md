@@ -1,4 +1,4 @@
-# Architecture (Phase 3 backend core, Phase 5 database and API, Phase 4 AI engine)
+# Architecture (Phase 3 backend core, Phase 5 database and API, Phase 4 AI engine and its connection to the backend)
 
 This document describes what **exists today**. Things planned for later phases are marked *planned*.
 
@@ -6,14 +6,15 @@ This document describes what **exists today**. Things planned for later phases a
 
 | Built and tested | Not built yet |
 |---|---|
-| Phase 3: Java backend core: accounts, organisations, branches, departments, people, six roles, audit log | Frontend (Next.js), trained models, wearables (device apps), stress analytics in the backend, alerts |
+| Phase 3: Java backend core: accounts, organisations, branches, departments, people, six roles, audit log | Frontend (Next.js), trained models, wearables (device apps), alerts |
 | Phase 3: PostgreSQL schema with row-level security | TimescaleDB, Redis, MinIO |
 | Phase 3: login, refresh-token rotation, password change, invitations | MFA, e-mail sending, password reset |
-| Phase 5: all 16 tables of the specification, consent, devices, biometric summary ingestion (validated, paged, filtered), retention job, one error format, OpenAPI contract tests | Writers for predictions, baselines, recommendations, notifications, reports and model versions (the tables exist; their phases fill them) |
+| Phase 5: all 16 tables of the specification, consent, devices, biometric summary ingestion (validated, paged, filtered), retention job, one error format, OpenAPI contract tests | Writers for baselines, recommendations, notifications and reports (the tables exist; their phases fill them) |
 | OpenAPI description, health check | Kubernetes, CI pipeline, Prometheus/Grafana |
-| Phase 4: AI engine, first version (section 8): a separate, stateless Python service with a transparent formula | Connection to the backend (the backend does not call it, nothing is stored), trained models, SHAP, MLflow |
+| Phase 4: AI engine, first version (section 8): a separate, stateless Python service with a transparent formula | Trained models, SHAP, MLflow |
+| Phase 4, connection (section 8.1): the backend sends one person's own signals to the engine (two consents needed) and stores the checked result for that person only | No load test; the per-person limit lives in one instance's memory; stored results never expire by themselves; no baselines or recommendations are stored |
 
-**What data exists.** The API stores **summaries** that a person or one of their devices sends: heart rate, HRV, respiration, skin temperature, EDA, steps, each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. The backend computes no stress score; the separate AI engine can (section 8) but is not connected to it yet. Nobody has connected a real wearable to this API yet (the tests send records they made up, labelled as such), and no role can read another person's data.
+**What data exists.** The API stores **summaries** that a person or one of their devices sends: heart rate, HRV, respiration, skin temperature, EDA, steps, each labelled `MEASURED`, `USER_ENTERED`, `SIMULATED` or `UNAVAILABLE`. The backend computes no stress score itself: when the person asks, it sends their own summaries to the separate AI engine (section 8.1) and stores the answer for that person only. Nobody has connected a real wearable to this API yet (the tests send records they made up, labelled as such), and no role can read another person's data.
 
 ## 2. Style: modular monolith
 
@@ -24,9 +25,10 @@ shared  <-  audit  <-  orgs  <-  users  <-  auth
 shared  <-  audit  <-  consent
 shared  <-  audit  <-  devices
 shared  <-  audit  <-  { consent, devices }  <-  biometrics
+shared  <-  audit  <-  { consent, biometrics }  <-  analysis
 ```
 
-An arrow means "may use". Nothing may point the other way, there are no cycles, controllers never touch repositories directly and never return database entities. The three wellness modules know nothing of organisations, people or sign-in, and those know nothing of them. `consent` and `devices` do not know each other; only `biometrics` uses both.
+An arrow means "may use". Nothing may point the other way, there are no cycles, controllers never touch repositories directly and never return database entities. The four wellness modules know nothing of organisations, people or sign-in, and those know nothing of them. `consent` and `devices` do not know each other; only `biometrics` uses both. `analysis` uses only `shared`, `audit`, `consent` and `biometrics` (it reads a person's own summaries through `biometrics`, never from a table), and no other module knows `analysis`; `ArchitectureTest` checks both. Only `analysis` may use the engine settings.
 
 | Module | Holds |
 |---|---|
@@ -38,6 +40,7 @@ An arrow means "may use". Nothing may point the other way, there are no cycles, 
 | `consent` | a person's decisions per purpose, kept as an append-only log; `requireGranted` for other modules |
 | `devices` | a person's own devices (register, rename, revoke) |
 | `biometrics` | receiving, listing and expiring a person's summaries: ingestion rules, `RetentionService`, `RetentionJob` |
+| `analysis` | the connection to the AI engine: `AnalysisService` (the flow), `AiEngineClient` (the only code that talks to the engine), `EngineAnswer` (checks every field of the answer), `PredictionStore`, and the three endpoints `/analyses` and `/predictions` |
 
 A modular monolith was chosen over microservices on purpose: one team, one database, strong transactions and far fewer moving parts. The module rule keeps the option to split later.
 
@@ -112,12 +115,19 @@ Spring Boot 4.2.1, Spring Security 7.2.1, Hibernate 7.4.18, Flyway 12.11.0, Post
 | Summaries, not streams; one transaction per request | A device sends one summary per window. A request is stored completely or not at all, so a sender can safely retry |
 | Duplicates are skipped, first write wins | A retry must not change history. The natural key `(person, device, window start)` is unique in the database |
 | Four source labels, enforced in the database | Measured, simulated, typed-in and missing data must never be confused, even by a future bug |
-| Tables without a writer get policies and `SELECT` only | No dummy endpoints, no fake data. The phase that writes a table adds the privilege and its tests |
+| Tables without a writer get policies and `SELECT` only | No dummy endpoints, no fake data. The phase that writes a table adds the privilege and its tests. `stress_predictions` got its privilege (`INSERT`, `DELETE`, no `UPDATE`) in `V7`, with the connection |
+| Two consents for an analysis: `BIOMETRIC_PROCESSING` and a new, separate `STRESS_ANALYSIS` | Storing summaries and sending them to another service are two different things for the person. Each can be withdrawn alone; both are checked before anything is sent |
+| Only signals leave the backend | The request holds times, the source label and the numbers. No name, e-mail, id of the person, the company, the device or a stored row. The engine cannot tell whose data it is. `AiEngineClientTest` and `AnalysisApiTest` read what was really sent |
+| No database connection is held while the engine works | One short read transaction (consent and summaries), then the call with no transaction open, then one short write transaction. A slow or hanging engine cannot use up the connection pool. A test reads the pool during the call and finds it empty |
+| The engine's answer is checked, not trusted | Status, model, level, source label, ranges (index 0 to 100, confidence 0 to 1), window, explanation and the clinical claim are all checked. The model must be registered and `ACTIVE` in `model_versions` and must make the same clinical claim as the registry. A failed check is an error (502) and **nothing is stored** |
+| Real and demo data are never sent together | The person asks for `MEASURED` (real readings and typed-in values) or `SIMULATED` (demo readings). The answer must carry the same family, or it is refused |
+| Failures are errors, never invented results | Engine unreachable or slow: 503. Engine refuses or answers nonsense: 502. Not set up: 503. Not enough data: 200 `INSUFFICIENT_DATA` with reasons and no number |
 
 ## 7. What this architecture does not claim
 
 - It has **not been load-tested**, so there is no statement about how many users it serves. The ingestion endpoint (up to 1000 records per request, one transaction) and the retention statement have only been run on test-sized data.
-- It runs as **one instance**. The rate limiter keeps its counters in that instance's memory; running several instances needs a shared store (Redis, planned).
+- It runs as **one instance**. The rate limiters (sign-in, and the per-person limit of the analysis) keep their counters in that instance's memory; running several instances needs a shared store (Redis, planned).
+- **The analysis path has not been load-tested** either: one request at a time was measured, nothing about many people at once. Results a person stored **never expire by themselves**; only the person's own delete-all removes them.
 - It is **not a medical device**. Nothing here diagnoses anything or supports employment decisions.
 
 ## 8. AI engine (Phase 4, first version)
@@ -125,19 +135,33 @@ Spring Boot 4.2.1, Spring Security 7.2.1, Hibernate 7.4.18, Flyway 12.11.0, Post
 A **separate Python service** (`ai-engine/`), not a module of the Java application.
 
 ```
-(later)  Java backend  --- records of ONE person, only with consent --->  AI engine  (stateless)
-         Java backend  <--- index, explanation, anomalies, trend -------  AI engine
-         Java backend  --- would store the result (migration + writers not built) ---> PostgreSQL
+person --POST /analyses--> Java backend --- signals of ONE person, only with two consents, over HTTPS --->  AI engine  (stateless)
+                           Java backend <--- index, explanation, anomalies, trend, recommendations ------  AI engine
+                           Java backend --- stores the checked result, for that person only ---> PostgreSQL (stress_predictions)
 ```
 
 | Decision | Reason |
 |---|---|
 | Separate service in Python, stateless | The data science ecosystem is Python. The engine holds no data, reads no database and writes no file, so it can be restarted, copied or removed without loss, and it cannot leak what it never stores. The backend stays the only owner of personal data, consent checks and row-level security |
-| The caller sends the records | The engine cannot check consent. The backend must send a person's records only when `BIOMETRIC_PROCESSING` consent is active (not built yet) |
+| The caller sends the records | The engine cannot check consent. The backend checks both consents before it sends anything (section 8.1) |
 | Same field names and ranges as the backend API | Rows pass through unchanged; `id`, `deviceId` and `receivedAt` are accepted and ignored |
 | A fixed, transparent formula first, not a trained model | There is no labelled data of real people. A model trained on made-up data would look clever and prove nothing. The formula has an exact explanation, needs no training and says "not enough data" instead of guessing |
 | `INSUFFICIENT_DATA` is a normal answer (HTTP 200, `prediction: null`, reasons) | A missing number must never be filled with an invented one |
 | One shared API key (`X-Api-Key`), fail closed | Simple service-to-service protection. It is **not** per-user authentication, and the key is shared by every caller. Without a configured key the endpoint answers 503 |
 | Measured values never in logs or error messages | Biometric data is private by default |
 
-Method, limits and checks: `ai-engine/README.md` and `ai-engine/docs/MODEL_CARD.md`. The tables `stress_predictions`, `user_baselines` and `model_versions` stay empty: the migration that would give the application role `INSERT` on them, the writers and the client are the next step, not done.
+Method, limits and checks: `ai-engine/README.md` and `ai-engine/docs/MODEL_CARD.md`.
+
+### 8.1 The connection (2026-12-26)
+
+`POST /api/v1/analyses` runs these steps (`AnalysisService`). A failure at any step ends the request and **nothing is stored**:
+
+1. The person comes from the sign-in (never from the request). The per-person limit is checked (default 6 a minute, `429 ANALYSIS_RATE_LIMITED`). If the engine address or key is not set: `503 ANALYSIS_NOT_CONFIGURED`.
+2. **Short read transaction:** both consents must be effective (`403 CONSENT_REQUIRED` names the missing one). The person's own summaries of the chosen family in the 28 days before `asOf` are read, at most `max-records` of them (default 12,000, about 2.8 MB); if there are more, the **newest** are kept and the answer says `historyTruncated: true`. No summaries at all: `200 INSUFFICIENT_DATA` / `NO_RECORDS` and the engine is **not called**.
+3. **No transaction open:** the call to the engine (`AiEngineClient`): HTTPS only (plain HTTP is accepted for `localhost` only), the key in the `X-Api-Key` header, never followed to another address (redirects are refused), the answer capped at 2 MB, connect time-out 3 s and read time-out 30 s by default, no retry. The body holds only: time, source label, window length and the signal values. The engine's error text is never passed on or logged.
+4. `EngineAnswer` checks the answer (see the decision table above).
+5. **Short write transaction:** the model name and version must be registered and `ACTIVE`; the result is inserted into `stress_predictions` (`INSERT` only) and one audit event is written. The audit event holds the data family, the status, the number of records sent and the model name: **never the index, the level or the confidence**.
+
+What is stored: the index, level, confidence, data family, number of records, window, the engine's explanation and the model id. What is **not** stored: the summaries sent (they are already stored), baselines (`user_baselines` stays empty: the engine uses the median and the median absolute deviation, the table has mean and standard deviation, so storing them there would mislabel them) and recommendations (`wellness_recommendations` stays empty: there is no endpoint to read or dismiss them; they are returned in the answer only). A person reads their results with `GET /predictions` and deletes all of them with `DELETE /predictions`; withdrawing `STRESS_ANALYSIS` stops new analyses but keeps the stored results until the person deletes them.
+
+Settings (all start with `STRESSGUARD_`, see `.env.example` and `DEPLOYMENT.md` section 8): `AI_ENGINE_URL`, `AI_ENGINE_API_KEY`, `AI_ENGINE_CONNECT_TIMEOUT`, `AI_ENGINE_READ_TIMEOUT`, `AI_ENGINE_MAX_RECORDS`, `ANALYSIS_REQUESTS_PER_MINUTE`. The application refuses to start with a key but no address, an address but no key, a key shorter than 32 characters, an `http://` address that is not `localhost`, or credentials, a query or a fragment inside the address.
