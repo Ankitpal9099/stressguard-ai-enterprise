@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StressGuard - a wellness indicator (test copy)</title>
+  <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy with made-up demo data. Not a medical device.">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="StressGuard, start page">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 22a12 12 0 0 1 24 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M16 22 22 12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="22" r="2.6" fill="currentColor"/></svg>
+        <span class="brand-name">StressGuard</span>
+      </a>
+      <span class="badge badge-test" title="This is a test copy. Use made-up data only.">Test copy</span>
+      <p class="server-status" id="server-status" role="status" aria-live="polite"><span class="dot dot-wait" aria-hidden="true"></span><span id="server-status-text">Checking the server...</span></p>
+      <div class="who" id="who" hidden>
+        <span class="who-name" id="who-name"></span>
+        <button type="button" class="btn btn-quiet" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="notice" role="note">
+    <p><strong>Not a medical device.</strong> This shows how far some body signals are from <em>your own</em> usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. This is a <strong>test copy</strong>: please use made-up data only.</p>
+  </div>
+
+  <main id="main" tabindex="-1">
+
+    <!-- ===================================================================== signed out -->
+    <div id="signed-out" class="landing" hidden>
+      <section class="intro" aria-labelledby="intro-h">
+        <h1 id="intro-h">See how far your body is from its own usual calm.</h1>
+        <p class="lead">StressGuard compares a few body signals (heart rate, heart-rate variability, breathing, skin temperature and skin conductance) with <strong>your own</strong> resting normal, and shows you why a number came out the way it did.</p>
+        <ol class="how">
+          <li><strong>You decide.</strong> Two separate consents, both off until you switch them on. You can withdraw them any time.</li>
+          <li><strong>Only numbers travel.</strong> The analysis service gets signal values only: no name, no e-mail, no ids.</li>
+          <li><strong>It explains itself.</strong> Every result lists each signal, your usual value and what it added.</li>
+        </ol>
+        <div class="honest">
+          <h2>What you should know first</h2>
+          <ul>
+            <li>The calculation is a <strong>fixed formula, not a trained model</strong>. Nobody has measured how accurate it is for real people.</li>
+            <li>In this test copy you can try the whole path with <strong>made-up demo data</strong> made in this page. A real wearable cannot be connected here yet.</li>
+            <li>Your data is private to you. An administrator, a manager or the operators cannot read it through the application.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="auth card" aria-labelledby="auth-h">
+        <h2 id="auth-h" class="visually-hidden">Sign in or create an account</h2>
+        <div class="seg" role="group" aria-label="Choose">
+          <button type="button" class="seg-btn" id="show-login" aria-pressed="true">Sign in</button>
+          <button type="button" class="seg-btn" id="show-register" aria-pressed="false">Create account</button>
+        </div>
+
+        <form id="login-form" class="form" novalidate>
+          <div class="field">
+            <label for="login-email">E-mail address</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254" spellcheck="false" autocapitalize="off">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+          </div>
+          <div class="form-msg" id="login-msg" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="login-btn">Sign in</button>
+        </form>
+
+        <form id="register-form" class="form" novalidate hidden>
+          <div class="field">
+            <label for="reg-name">Your name</label>
+            <input id="reg-name" name="displayName" type="text" autocomplete="nickname" required maxlength="120">
+            <p class="hint">Any name. A made-up one is fine.</p>
+          </div>
+          <div class="field">
+            <label for="reg-email">E-mail address</label>
+            <input id="reg-email" name="email" type="email" autocomplete="username" required maxlength="254" spellcheck="false" autocapitalize="off" aria-describedby="reg-email-hint">
+            <p class="hint" id="reg-email-hint">This test copy never sends e-mail and does not check the address. Use a made-up one such as <span class="mono">me@example.test</span>.</p>
+          </div>
+          <div class="field">
+            <label for="reg-password">Password</label>
+            <input id="reg-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="reg-password-hint">
+            <p class="hint" id="reg-password-hint">At least 12 characters. There is <strong>no password reset</strong> yet, so a lost password means a new account.</p>
+          </div>
+          <div class="field field-check">
+            <input id="reg-ack" name="ack" type="checkbox" required>
+            <label for="reg-ack">I understand this is a test copy, and I will <strong>not</strong> enter real health data.</label>
+          </div>
+          <div class="form-msg" id="register-msg" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="register-btn">Create account</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- ===================================================================== signed in -->
+    <div id="signed-in" class="app" hidden>
+      <aside class="steps" aria-label="Your path">
+        <h1 class="visually-hidden">Your StressGuard page</h1>
+        <ol class="step-list">
+          <li class="step card" id="step-consent" aria-labelledby="consent-h">
+            <header class="step-head"><span class="step-no" aria-hidden="true">1</span><h2 id="consent-h">Your consent</h2><span class="chip" id="consent-chip"></span></header>
+            <div class="step-body" id="consent-body"></div>
+          </li>
+          <li class="step card" id="step-data" aria-labelledby="data-h">
+            <header class="step-head"><span class="step-no" aria-hidden="true">2</span><h2 id="data-h">Demo data</h2><span class="chip" id="data-chip"></span></header>
+            <div class="step-body" id="data-body"></div>
+          </li>
+          <li class="step card" id="step-analyse" aria-labelledby="analyse-h">
+            <header class="step-head"><span class="step-no" aria-hidden="true">3</span><h2 id="analyse-h">Analyse</h2><span class="chip" id="analyse-chip"></span></header>
+            <div class="step-body" id="analyse-body"></div>
+          </li>
+        </ol>
+      </aside>
+
+      <div class="results">
+        <section class="card result-card" aria-labelledby="result-h" aria-busy="false" id="result-card">
+          <h2 id="result-h">Your result</h2>
+          <div id="result-body"></div>
+        </section>
+        <section class="card" aria-labelledby="history-h" id="history-card">
+          <h2 id="history-h">Your saved results</h2>
+          <div id="history-body"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-inner">
+      <h2 class="foot-h">What this screen does not do</h2>
+      <ul>
+        <li>It does not connect a real wearable yet. Only made-up demo data can be created here.</li>
+        <li>It cannot delete your demo summaries or your account. It can delete your saved results.</li>
+        <li>It cannot send e-mail, reset a password or sign you in with a second factor.</li>
+        <li>The calculation is a fixed formula. Its accuracy on people has not been measured and it has not been clinically validated.</li>
+      </ul>
+      <p class="foot-links"><a id="repo-link" href="#" rel="noopener noreferrer" target="_blank">Source code and documents</a> · <a id="docs-link" href="#" rel="noopener noreferrer" target="_blank">API page</a></p>
+    </div>
+  </footer>
+
+  <dialog id="confirm" aria-labelledby="confirm-h" aria-describedby="confirm-text">
+    <form method="dialog" class="confirm-form">
+      <h2 id="confirm-h">Delete all your saved results?</h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button type="submit" value="cancel" class="btn" id="confirm-cancel">Keep them</button>
+        <button type="submit" value="ok" class="btn btn-danger" id="confirm-ok">Delete them</button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript><p class="notice-nojs">This page needs JavaScript to run. It uses no tracking and no outside scripts.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

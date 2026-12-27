@@ -1,0 +1,187 @@
+// The client for the StressGuard backend (https://.../api/v1). Plain fetch, no libraries.
+//
+// What it does for the screen:
+//   - sends the access token as "Authorization: Bearer ..." (never in the address, never in a cookie, never logged)
+//   - when a call answers 401 it renews the token ONCE (the refresh token works only once; two calls at the same moment
+//     share one renewal) and repeats the call; if the renewal fails, the session is ended
+//   - turns every failure into an ApiError with the server's code and request id
+//   - gives up after a time limit, so a sleeping server does not freeze the screen
+//
+// Tokens live in sessionStorage: they are gone when the tab is closed. That is a trade-off (a script running on this page
+// could read them), which is why the page allows only its own scripts (see the security headers in vercel.json).
+
+export class ApiError extends Error {
+  constructor({ status = 0, code = null, detail = null, requestId = null, errors = null, retryAfter = null, network = false, timeout = false }) {
+    super(detail || code || (network ? "network" : timeout ? "timeout" : "error " + status));
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+    this.requestId = requestId;
+    this.errors = errors;
+    this.retryAfter = retryAfter;
+    this.network = network;
+    this.timeout = timeout;
+  }
+}
+
+const SESSION_KEY = "stressguard.session";
+
+export function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) };
+}
+
+export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 60000, onSessionEnded = () => {}, onReachability = () => {} }) {
+  const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
+  const store = storage || memoryStorage();
+  let refreshing = null;
+
+  const readSession = () => {
+    try {
+      const raw = store.getItem(SESSION_KEY);
+      const s = raw ? JSON.parse(raw) : null;
+      return s && typeof s.accessToken === "string" && typeof s.refreshToken === "string" ? s : null;
+    } catch {
+      return null;
+    }
+  };
+  const writeSession = (s) => store.setItem(SESSION_KEY, JSON.stringify({ accessToken: s.accessToken, refreshToken: s.refreshToken }));
+  const endSession = (why) => {
+    store.removeItem(SESSION_KEY);
+    onSessionEnded(why);
+  };
+
+  async function raw(method, url, { body, token, timeout = timeoutMs } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const headers = { Accept: "application/json" };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = "Bearer " + token;
+    let res;
+    try {
+      res = await doFetch(url, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal, credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
+      });
+    } catch (e) {
+      onReachability(false); // no answer at all: the server is down, asleep, or the browser blocked the call
+      throw new ApiError(e && e.name === "AbortError" ? { timeout: true } : { network: true });
+    } finally {
+      clearTimeout(timer);
+    }
+    onReachability(true); // any answer, even an error status, proves the server is there
+    const requestId = res.headers.get("X-Request-Id");
+    const retryHeader = res.headers.get("Retry-After");
+    const retryAfter = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
+    let data = null;
+    const type = res.headers.get("Content-Type") || "";
+    if (res.status !== 204 && type.includes("json")) {
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+    }
+    if (!res.ok) {
+      throw new ApiError({
+        status: res.status, code: data && typeof data.code === "string" ? data.code : null,
+        detail: data && typeof data.detail === "string" ? data.detail : null,
+        requestId: (data && data.requestId) || requestId, errors: data && Array.isArray(data.errors) ? data.errors : null, retryAfter,
+      });
+    }
+    return { status: res.status, data, requestId };
+  }
+
+  function query(params) {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+    const s = q.toString();
+    return s ? "?" + s : "";
+  }
+
+  async function renew() {
+    if (refreshing) return refreshing;
+    const session = readSession();
+    if (!session) throw new ApiError({ status: 401, code: "UNAUTHORIZED" });
+    refreshing = (async () => {
+      try {
+        const { data } = await raw("POST", apiBase + "/auth/refresh", { body: { refreshToken: session.refreshToken } });
+        writeSession(data);
+        return data.accessToken;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 400)) endSession("expired");
+        throw e;
+      } finally {
+        refreshing = null;
+      }
+    })();
+    return refreshing;
+  }
+
+  /** A call that needs a signed-in person. */
+  async function authed(method, path, { body, params } = {}) {
+    const session = readSession();
+    if (!session) throw new ApiError({ status: 401, code: "UNAUTHORIZED" });
+    const url = apiBase + path + query(params);
+    try {
+      return (await raw(method, url, { body, token: session.accessToken })).data;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    }
+    const fresh = await renew();
+    return (await raw(method, url, { body, token: fresh })).data;
+  }
+
+  const take = (data) => {
+    writeSession(data);
+    return data.user;
+  };
+
+  return {
+    hasSession: () => readSession() !== null,
+
+    /** Is the server awake? Works without signing in. */
+    async health(timeout = 60000) {
+      const { data } = await raw("GET", healthUrl, { timeout });
+      return data;
+    },
+
+    async register({ displayName, email, password }) {
+      const { data } = await raw("POST", apiBase + "/auth/register", { body: { accountType: "INDIVIDUAL", displayName, email, password } });
+      return take(data);
+    },
+    async login({ email, password }) {
+      const { data } = await raw("POST", apiBase + "/auth/login", { body: { email, password } });
+      return take(data);
+    },
+    /** Picks up a session from an earlier visit in this tab, if its refresh token still works. */
+    async resume() {
+      if (!readSession()) return null;
+      await renew();
+      return (await authed("GET", "/auth/me")).user;
+    },
+    async logout() {
+      const session = readSession();
+      store.removeItem(SESSION_KEY);
+      if (session) {
+        try {
+          await raw("POST", apiBase + "/auth/logout", { body: { refreshToken: session.refreshToken }, timeout: 10000 });
+        } catch {
+          // the local session is gone either way; the server forgets the token when it expires
+        }
+      }
+    },
+
+    me: () => authed("GET", "/auth/me"),
+    consents: () => authed("GET", "/consents"),
+    setConsent: (purpose, granted, policyVersion) => authed("PUT", `/consents/${encodeURIComponent(purpose)}`, { body: { granted, policyVersion } }),
+    devices: (params) => authed("GET", "/devices", { params }),
+    createDevice: (name, deviceType) => authed("POST", "/devices", { body: { name, deviceType } }),
+    sendSummaries: (records) => authed("POST", "/biometrics", { body: { records } }),
+    summaries: (params) => authed("GET", "/biometrics", { params }),
+    analyse: (basis, asOf) => authed("POST", "/analyses", { body: asOf ? { basis, asOf } : { basis } }),
+    predictions: (params) => authed("GET", "/predictions", { params }),
+    deletePredictions: () => authed("DELETE", "/predictions"),
+  };
+}

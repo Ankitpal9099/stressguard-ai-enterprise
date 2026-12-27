@@ -1,0 +1,430 @@
+// StressGuard web screen: the logic that connects the page to the backend. All state that matters (consents, stored data,
+// saved results) is read from the server; the page remembers only what it needs to draw itself.
+
+import { config } from "../config.js";
+import { createApi } from "./api.js";
+import { append, clear, replace } from "./dom.js";
+import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
+import {
+  alertBox, analyseView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, errorBox, historyView, insufficientView, resultView,
+  storedView, waiting,
+} from "./views.js";
+
+const DEMO_DEVICE = "Browser demo (made up)";
+const CLOCK_HINT = "Also check that the date, time and time zone of this device are right: demo readings are stamped with them.";
+const $ = (id) => document.getElementById(id);
+
+const api = createApi({
+  apiBase: config.apiBase,
+  healthUrl: config.healthUrl,
+  storage: window.sessionStorage,
+  onSessionEnded: () => showSignedOut("Your session has ended. Please sign in again."),
+  // The light at the top always shows what the last call found out, not only what the first check found.
+  onReachability: (ok) => setServer(ok ? "ok" : "bad", ok ? "Server ready" : "Server not reachable right now"),
+});
+
+const state = {
+  user: null,
+  consents: null, // { items, currentPolicyVersion }
+  counts: { SIMULATED: null, MEASURED: null, USER_ENTERED: null },
+  newest: {},
+  history: null,
+  historyPage: 0,
+  scenario: "above",
+  basis: "SIMULATED",
+  busy: { consent: null, data: false, analyse: false, delete: false },
+  progress: null,
+  dataMessage: null,
+  historyMessage: null,
+  hasResult: false,
+};
+
+// ------------------------------------------------------------------------------------------------ the server light
+
+function setServer(kind, text) {
+  const dot = document.querySelector("#server-status .dot");
+  const label = $("server-status-text");
+  if (dot.className === "dot dot-" + kind && label.textContent === text) return; // a status region must not repeat itself
+  dot.className = "dot dot-" + kind;
+  label.textContent = text;
+}
+
+async function checkServer() {
+  setServer("wait", "Checking the server...");
+  const slow = setTimeout(() => setServer("wait", "Waking the server up (after a pause this takes up to 30 s)..."), 4000);
+  try {
+    await api.health(70000);
+    setServer("ok", "Server ready");
+  } catch {
+    setServer("bad", "Server not reachable right now");
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ signed out / in
+
+function showSignedOut(message) {
+  Object.assign(state, { user: null, consents: null, history: null, historyPage: 0, hasResult: false, progress: null, dataMessage: null, historyMessage: null });
+  state.counts = { SIMULATED: null, MEASURED: null, USER_ENTERED: null };
+  state.newest = {};
+  $("signed-in").hidden = true;
+  $("who").hidden = true;
+  $("signed-out").hidden = false;
+  replace($("login-msg"), message ? alertBox("info", message, "") : "");
+  replace($("register-msg"));
+  // Nothing the last person typed may stay behind for the next person on a shared computer.
+  for (const id of ["login-email", "login-password", "reg-name", "reg-email", "reg-password"]) $(id).value = "";
+  $("reg-ack").checked = false;
+}
+
+function setBusy(button, on, text) {
+  button.disabled = on;
+  if (on) {
+    button.dataset.label = button.textContent;
+    clear(button);
+    append(button, [Object.assign(document.createElement("span"), { className: "spinner" }), text]);
+  } else if (button.dataset.label) {
+    button.textContent = button.dataset.label;
+  }
+}
+
+async function enterApp(user) {
+  state.user = user;
+  $("signed-out").hidden = true;
+  $("signed-in").hidden = false;
+  $("who").hidden = false;
+  $("who-name").textContent = user.displayName || user.email;
+  replace($("result-body"), emptyResult());
+  replace($("consent-body"), waiting("Loading your page..."));
+  replace($("data-body"), "");
+  replace($("analyse-body"), "");
+  replace($("history-body"), waiting("Loading..."));
+  $("main").focus();
+  await Promise.all([loadConsents(), loadCounts(), loadHistory(0)]);
+}
+
+// ------------------------------------------------------------------------------------------------ loading
+
+async function loadConsents() {
+  try {
+    state.consents = await api.consents();
+  } catch (e) {
+    replace($("consent-body"), errorBox(e));
+    return;
+  }
+  renderSteps();
+}
+
+async function loadCounts() {
+  const sources = ["SIMULATED", "MEASURED", "USER_ENTERED"];
+  try {
+    const pages = await Promise.all(sources.map((source) => api.summaries({ source, size: 1 })));
+    sources.forEach((s, i) => {
+      state.counts[s] = pages[i].totalItems;
+      state.newest[s] = pages[i].items[0] ? pages[i].items[0].recordedAt : null;
+    });
+    if (!state.counts[state.basis] && ((state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0)) > 0) state.basis = "MEASURED";
+  } catch (e) {
+    replace($("data-body"), errorBox(e));
+    return;
+  }
+  renderSteps();
+}
+
+async function loadHistory(page) {
+  try {
+    state.history = await api.predictions({ page, size: 5 });
+    state.historyPage = page;
+  } catch (e) {
+    replace($("history-body"), errorBox(e));
+    return;
+  }
+  renderHistory();
+}
+
+// ------------------------------------------------------------------------------------------------ rendering the steps
+
+function consentState() {
+  const items = state.consents ? state.consents.items : [];
+  const on = (p) => items.some((i) => i.purpose === p && i.granted);
+  return { storing: on("BIOMETRIC_PROCESSING"), analysing: on("STRESS_ANALYSIS") };
+}
+
+function setStep(id, chipId, status) {
+  const step = $(id);
+  step.classList.toggle("is-done", status === "done");
+  step.classList.toggle("is-locked", status === "locked");
+  const el = $(chipId);
+  el.className = "chip chip-" + (status === "done" ? "done" : status === "locked" ? "locked" : "todo");
+  el.textContent = status === "done" ? "Done" : status === "locked" ? "Locked" : "To do";
+}
+
+function renderSteps() {
+  const c = consentState();
+  const total = (state.counts.SIMULATED || 0) + (state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0);
+
+  if (state.consents) {
+    replace($("consent-body"), consentView({
+      items: state.consents.items, policy: state.consents.currentPolicyVersion, busyPurpose: state.busy.consent, onToggle: changeConsent,
+    }));
+  }
+  setStep("step-consent", "consent-chip", c.storing && c.analysing ? "done" : "todo");
+
+  replace($("data-body"), dataView({
+    counts: state.counts, newest: state.newest, canCreate: c.storing, scenario: state.scenario, busy: state.busy.data, progress: state.progress,
+    message: state.dataMessage, onScenario: (k) => { state.scenario = k; }, onCreate: createDemo,
+  }));
+  setStep("step-data", "data-chip", !c.storing ? "locked" : total > 0 ? "done" : "todo");
+
+  replace($("analyse-body"), analyseView({
+    counts: state.counts, canRun: c.storing && c.analysing && total > 0, basis: state.basis, busy: state.busy.analyse,
+    onBasis: (b) => { state.basis = b; }, onRun: runAnalysis,
+  }));
+  setStep("step-analyse", "analyse-chip", !(c.storing && c.analysing && total > 0) ? "locked" : state.hasResult || (state.history && state.history.totalItems > 0) ? "done" : "todo");
+}
+
+function renderHistory() {
+  replace($("history-body"), state.historyMessage || "", historyView({
+    page: state.history, deleting: state.busy.delete, onOpen: openStored, onPage: (p) => loadHistory(p), onDelete: askDelete,
+  }));
+}
+
+// ------------------------------------------------------------------------------------------------ actions
+
+async function changeConsent(purpose, granted, input) {
+  state.busy.consent = purpose;
+  input.disabled = true;
+  try {
+    await api.setConsent(purpose, granted, state.consents.currentPolicyVersion);
+  } catch (e) {
+    input.checked = !granted;
+    state.busy.consent = null;
+    if (e && e.code === "POLICY_VERSION_MISMATCH") await loadConsents();
+    replace($("consent-body"), errorBox(e), $("consent-body").firstChild);
+    return;
+  }
+  state.busy.consent = null;
+  await loadConsents();
+  const again = $("consent-" + purpose.toLowerCase());
+  if (again) again.focus();
+}
+
+async function ensureDemoDevice() {
+  const list = await api.devices({ size: 100 });
+  const found = list.items.find((d) => d.deviceType === "SIMULATOR" && d.status === "ACTIVE" && d.name === DEMO_DEVICE);
+  return found || (await api.createDevice(DEMO_DEVICE, "SIMULATOR"));
+}
+
+async function createDemo() {
+  state.busy.data = true;
+  state.progress = { percent: 2 };
+  state.dataMessage = null;
+  renderSteps();
+  try {
+    const device = await ensureDemoDevice();
+    const { records } = buildDemoRecords({
+      now: new Date(), seed: randomSeed(), tension: SCENARIOS[state.scenario].tension, deviceId: device.id,
+    });
+    const batches = chunk(records);
+    let accepted = 0;
+    let duplicates = 0;
+    for (let i = 0; i < batches.length; i += 1) {
+      state.progress = { percent: Math.round(((i + 0.5) / batches.length) * 100) };
+      renderSteps();
+      const res = await api.sendSummaries(batches[i]);
+      accepted += res.accepted;
+      duplicates += res.duplicates;
+    }
+    state.dataMessage = alertBox("ok", `Added ${accepted} made-up summaries.`,
+      duplicates ? `${duplicates} were already stored from earlier today and were left as they were.` : "They are labelled SIMULATED and stored on a demo device.", { role: "status" });
+    state.basis = "SIMULATED";
+  } catch (e) {
+    state.dataMessage = errorBox(e, { clockHint: CLOCK_HINT });
+  }
+  state.busy.data = false;
+  state.progress = null;
+  await loadCounts();
+  renderSteps();
+  const next = $("run-analysis");
+  if (next && !next.disabled && state.dataMessage) next.focus();
+}
+
+function showResult(node) {
+  replace($("result-body"), node);
+  const heading = $("result-h");
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+async function runAnalysis() {
+  state.busy.analyse = true;
+  renderSteps();
+  $("result-card").setAttribute("aria-busy", "true");
+  replace($("result-body"), waiting("Analysing your data...", "The first request after a pause can take up to 30 seconds while the servers wake up."));
+  try {
+    const resp = await api.analyse(state.basis);
+    state.busy.analyse = false;
+    if (resp.status === "OK" && resp.prediction) {
+      state.hasResult = true;
+      showResult(resultView(resp));
+      await loadHistory(0);
+    } else {
+      showResult(insufficientView(resp));
+    }
+  } catch (e) {
+    state.busy.analyse = false;
+    showResult(errorBox(e));
+  }
+  $("result-card").setAttribute("aria-busy", "false");
+  renderSteps();
+}
+
+function openStored(p) {
+  showResult(storedView(p));
+}
+
+function askDelete() {
+  const dlg = $("confirm");
+  const total = state.history ? state.history.totalItems : 0;
+  $("confirm-text").textContent = `This permanently deletes ${total} saved result${total === 1 ? "" : "s"}. It cannot be undone. Your demo summaries and your consents are not touched.`;
+  const onClose = async () => {
+    dlg.removeEventListener("close", onClose);
+    if (dlg.returnValue === "ok") await doDelete();
+    else $("delete-all") && $("delete-all").focus();
+  };
+  dlg.returnValue = "";
+  dlg.addEventListener("close", onClose);
+  dlg.showModal();
+  $("confirm-cancel").focus();
+}
+
+async function doDelete() {
+  state.busy.delete = true;
+  renderHistory();
+  try {
+    const res = await api.deletePredictions();
+    state.historyMessage = alertBox("ok", `Deleted ${res.deleted} saved result${res.deleted === 1 ? "" : "s"}.`, "", { role: "status" });
+    state.hasResult = false;
+    replace($("result-body"), emptyResult());
+  } catch (e) {
+    state.historyMessage = errorBox(e);
+  }
+  state.busy.delete = false;
+  await loadHistory(0);
+  state.historyMessage = null;
+  renderSteps();
+}
+
+// ------------------------------------------------------------------------------------------------ the sign-in forms
+
+function toggleAuth(which) {
+  const login = which === "login";
+  $("login-form").hidden = !login;
+  $("register-form").hidden = login;
+  $("show-login").setAttribute("aria-pressed", String(login));
+  $("show-register").setAttribute("aria-pressed", String(!login));
+}
+
+function setInvalid(input, bad) {
+  if (bad) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+}
+
+async function onLogin(e) {
+  e.preventDefault();
+  const email = $("login-email");
+  const password = $("login-password");
+  const msg = $("login-msg");
+  replace(msg);
+  setInvalid(email, !email.value.trim());
+  setInvalid(password, !password.value);
+  if (!email.value.trim() || !password.value) {
+    replace(msg, alertBox("bad", "Please fill in both fields.", ""));
+    (!email.value.trim() ? email : password).focus();
+    return;
+  }
+  const btn = $("login-btn");
+  setBusy(btn, true, "Signing in...");
+  try {
+    const user = await api.login({ email: email.value.trim(), password: password.value });
+    password.value = "";
+    await enterApp(user);
+  } catch (err) {
+    replace(msg, errorBox(err, { signingIn: true }));
+  }
+  setBusy(btn, false);
+}
+
+async function onRegister(e) {
+  e.preventDefault();
+  const name = $("reg-name");
+  const email = $("reg-email");
+  const password = $("reg-password");
+  const ack = $("reg-ack");
+  const msg = $("register-msg");
+  replace(msg);
+  const problems = [];
+  if (!name.value.trim()) problems.push([name, "Please enter a name (a made-up one is fine)."]);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) problems.push([email, "Please enter an e-mail address (a made-up one is fine)."]);
+  if (password.value.length < 12) problems.push([password, "The password needs at least 12 characters."]);
+  if (!ack.checked) problems.push([ack, "Please confirm that you will not enter real health data."]);
+  [name, email, password, ack].forEach((i) => setInvalid(i, problems.some(([el]) => el === i)));
+  if (problems.length) {
+    replace(msg, alertBox("bad", "Please check the form.", "", { fields: problems.map(([, text]) => ({ field: "", message: text })) }));
+    problems[0][0].focus();
+    return;
+  }
+  const btn = $("register-btn");
+  setBusy(btn, true, "Creating your account...");
+  try {
+    const user = await api.register({ displayName: name.value.trim(), email: email.value.trim(), password: password.value });
+    password.value = "";
+    await enterApp(user);
+  } catch (err) {
+    replace(msg, errorBox(err));
+  }
+  setBusy(btn, false);
+}
+
+// ------------------------------------------------------------------------------------------------ start
+
+async function start() {
+  $("repo-link").href = config.repoUrl;
+  $("docs-link").href = config.docsUrl;
+  $("show-login").addEventListener("click", () => toggleAuth("login"));
+  $("show-register").addEventListener("click", () => toggleAuth("register"));
+  $("login-form").addEventListener("submit", onLogin);
+  $("register-form").addEventListener("submit", onRegister);
+  $("sign-out").addEventListener("click", async () => {
+    await api.logout();
+    showSignedOut();
+    $("main").focus();
+  });
+  checkServer();
+  if (api.hasSession()) {
+    $("signed-out").hidden = false;
+    replace($("login-msg"), waiting("Restoring your session..."));
+    try {
+      const user = await api.resume();
+      if (user) {
+        await enterApp(user);
+        return;
+      }
+    } catch (err) {
+      showSignedOut();
+      if (err && (err.network || err.timeout)) {
+        // A short outage must not sign anyone out: the stored session stays, and the person is told why the page looks signed out.
+        replace($("login-msg"), alertBox("info", "Your session could not be restored", "The server cannot be reached right now. Your session is still kept in this tab: reload the page in a moment, or sign in again below."));
+      } else if (!api.hasSession()) {
+        replace($("login-msg"), alertBox("info", "Your session has ended", "Please sign in again."));
+      } else {
+        replace($("login-msg"), errorBox(err));
+      }
+      return;
+    }
+  }
+  showSignedOut();
+}
+
+start();

@@ -1,4 +1,4 @@
-# Deployment (Phase 3 and Phase 5; the AI engine test copy is section 7; connecting the two is section 8)
+# Deployment (Phase 3 and Phase 5; the AI engine test copy is section 7; connecting the two is section 8; the web screen is section 9)
 
 **Honest status:** a **local development database** (`docker-compose.yml`) and a **Dockerfile for the backend** (`backend/Dockerfile`, tested once on one PC, see `TESTING.md` section 4b) are provided. There are **no** Kubernetes manifests, no Nginx configuration, no CI/CD pipeline and no monitoring stack yet. Those belong to phases 9 and 10 of the plan. This page lists what a first real deployment of the backend must do, so nothing is forgotten. **The backend now holds a person's health-related summaries (Phase 5): do not deploy it for real people before the points marked "before real users" in `SECURITY.md` are solved.**
 
@@ -142,7 +142,7 @@ Settings added by hand (production only; **names only**, values are not in this 
 | `STRESSGUARD_JWT_SECRET` | random, 64 hex characters, made for this copy only |
 | `STRESSGUARD_DB_APP_PASSWORD` | random, 64 hex characters, made for this copy only |
 
-Not set on purpose: no Super Admin (`STRESSGUARD_BOOTSTRAP_ADMIN_*`), no `STRESSGUARD_EXPOSE_ACTIVATION_TOKEN`, no `STRESSGUARD_CORS_ORIGINS`. As in section 5, an invited person **cannot** activate an invitation (no e-mail sending).
+Not set on purpose: no Super Admin (`STRESSGUARD_BOOTSTRAP_ADMIN_*`), no `STRESSGUARD_EXPOSE_ACTIVATION_TOKEN`, no `STRESSGUARD_CORS_ORIGINS` (set on 2026-12-27 for the web screen, section 9). As in section 5, an invited person **cannot** activate an invitation (no e-mail sending).
 
 What it is and is not:
 
@@ -206,3 +206,36 @@ The application **refuses to start** with only one of address and key, with a ke
 **On the free Vercel plan** a function that runs too long is cut off by the platform whatever the backend's read time-out says. An analysis of 1,215 summaries took about one second end to end in the live check; **the longest analysis (12,000 summaries) was not tried live**, and the cold start of both services together after a long pause was **not measured** (`TESTING.md` 8e).
 
 **Data on the live test copy from the check:** two made-up demo persons (1,215 and 30 `SIMULATED` summaries on a SIMULATOR device, e-mail addresses ending in `@example.test`) exist in the Neon database. The API has no way to delete an account or summaries, so it stays until the database is deleted or reset. No real person's data was used.
+
+## 9. Web screen test copy on Vercel (what exists now, 2026-12-27)
+
+**Link:** `https://stressguard-web-woad.vercel.app`. It is **public**: anyone with the link can open it, create an account and use it. Vercel chose this address when the project was created (the plain `stressguard-web.vercel.app` was not given; the reason was not checked). Results of the checks: `TESTING.md` section 9.
+
+How it is built:
+
+- **Vercel project** `stressguard-web` (Hobby plan, same team as the other two). A **static** project: no build, no server code, no function. It was created and deployed **by hand** from the `web` folder (`vercel link`, then `vercel deploy --prod --yes`). It is not connected to GitHub: a push does not deploy.
+- `web/.vercelignore` keeps `test/`, `scripts/`, `package.json` and `README.md` out of the upload. Checked on the live site: all of them answer 404; `index.html`, `styles.css`, `config.js`, `js/*` and `icon.svg` answer 200.
+- `vercel link` also wrote a `.env.local` file (it holds a short-lived Vercel token) and a local `.gitignore` into the folder. **Both were deleted unread** and were never committed. The `.vercel/` folder is ignored by git.
+- `web/vercel.json` adds the security headers to every file: content policy (`default-src 'none'`, scripts and styles only from the same site, `connect-src` only the backend, no framing, no form posting), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, a strict `Permissions-Policy`, HSTS. All of them were read back from the live answer.
+
+**The backend setting (the one change outside the web folder):**
+
+| Name | Value | Where |
+|---|---|---|
+| `STRESSGUARD_CORS_ORIGINS` | `https://stressguard-web-woad.vercel.app` (one address, no wildcard) | backend project `stressguard-api`, production only, stored as a plain (non-secret) setting because it is only an address |
+
+Vercel applies a changed setting only to **new** deployments, so the backend was deployed again by hand (`vercel deploy --prod --yes` in `backend`). **No backend source file changed.** The first request after that deploy took 13.2 s (a cold start; measured once). Live check of the result: a browser permission check (preflight) from the web address is answered 200 with that address in `Access-Control-Allow-Origin`; the same check from `https://evil.example` is answered 403.
+
+**If the address ever changes** (a custom domain, a renamed project): change `STRESSGUARD_CORS_ORIGINS` on the backend (several addresses are separated by commas) and deploy the backend again; the web side has the backend address in **two** places that must agree, `web/config.js` and `connect-src` in `web/vercel.json`. Changing only one of them breaks the page.
+
+What it is and is not:
+
+- **Cost:** Vercel Hobby, $0, no card. What happens when a free limit is used up was **not checked**.
+- **Public by design.** Open sign-up on the backend (limit 44 in `SECURITY.md`). A stranger could create accounts and fill the free database.
+- **Cold start:** after a pause the backend needs 15 to 21 s (sections 6 and 9 of this file and `TESTING.md`); the page shows a "waking up" hint and waits up to 30 s per call. The static files themselves load at once.
+- **No real personal data.** Made-up (`SIMULATED`) data only, from this page. No real wearable can be connected to this screen.
+- No monitoring, no alerting, no analytics, no load test.
+
+**Data on the live test copy from the check:** one more made-up demo person (e-mail address ending in `@example.test`) with 1,065 `SIMULATED` summaries on a SIMULATOR device. The person's one saved result was deleted through the screen. The account and the summaries stay, because the API cannot delete them (limit 44). The database now holds three made-up demo persons in total (section 8 mentions the first two). No real person's data was used.
+
+To take it down: delete the project `stressguard-web` in the Vercel dashboard (Settings, Delete Project). Then remove `STRESSGUARD_CORS_ORIGINS` from the backend project and deploy the backend again (the Vercel tool will not remove a setting without a human's approval; the setting is harmless without the web project, it only names an address that no longer answers).

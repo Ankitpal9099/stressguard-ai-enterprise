@@ -1,4 +1,4 @@
-# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7; its connection to the backend is in section 8)
+# Testing (Phase 3 and Phase 5; the AI engine of Phase 4 is in section 7; its connection to the backend is in section 8; the web screen is in section 9)
 
 Everything on this page comes from real runs on the development PC (Windows 11, JDK 21, Docker Desktop, PostgreSQL 16 in a container). Nothing is estimated. At the end there is a list of what was **not** tested.
 
@@ -281,7 +281,7 @@ Test reports are written to `backend/target/surefire-reports`.
 - **A real wearable.** Nothing in this phase talks to a device. The tests send made-up records, labelled `SIMULATED` or `USER_ENTERED`.
 - **More than one application instance**: not run. The rate limiter is not shared; two retention jobs on two instances are safe by design (the second finds nothing) but were not tested.
 - **Security testing by someone else**: no penetration test, no fuzzing, no automated vulnerability or dependency scan, no static analysis tool.
-- **Browsers and any frontend**: there is none yet.
+- **Browsers and any frontend**: the backend's own tests use none. The web screen (`web/`) has its own tests and browser checks in section 9, with its own list of what was not tested.
 - **E-mail, password reset, MFA, erasure and export of a person's data**: do not exist.
 - **Waiting for real time to pass.** Expiry is tested by putting the stored expiry time into the past or by forging an already expired token, and the retention job runs at a pretend date. Nobody waited 15 minutes, 7 days, 30 days or 90 days. The 15-minute account lock timing was not tested by waiting either.
 - **Backup, restore**: not tested. Upgrade from an older schema **is** now tested (`MigrationTest`: version 3 with data to version 6, existing rows kept), but only from version 3 and only with the small data set the test creates.
@@ -468,3 +468,87 @@ The old engine key was unreadable, so a new random key was made in memory and se
 - **Several analyses at the same moment for the same person** (no test starts two at once).
 - **Code coverage** was not measured.
 
+## 9. The web screen (run 2026-12-27)
+
+Real runs on the development PC. The unit tests need only Node (v26 here; no packages). The browser checks used the browser pane of the desktop app, which is **one** browser (a Chromium-based one). All data is made up and labelled `SIMULATED`.
+
+### 9a. Unit tests: 101, all passing
+
+```
+cd web
+node --test test/
+tests 101, pass 101, fail 0
+```
+
+| File | Tests | What it checks |
+|---|--:|---|
+| `format.test.mjs` | 10 | numbers, dates, dial and chart geometry (including the 66 and 33 lines and the gutter) |
+| `demo.test.mjs` | 11 | the made-up person: ranges, same seed gives the same data, different seeds differ, only `SIMULATED`, batches of at most 1,000 |
+| `api.test.mjs` | 15 | the backend client: bearer header, **one** renewal for parallel 401s, token rotation, error shapes, time-outs, sign-out, and (added after the browser run) the "server answered or did not" report |
+| `messages.test.mjs` | 8 | a plain-English text for every error code the backend and the engine can send (compared with the real code lists) |
+| `security.test.mjs` | 10 | the code with comments removed: no `innerHTML`, no `eval`, no `localStorage`, no inline script or style, no secrets-like strings, the content policy (`img-src 'self'` only, `connect-src` only the backend) |
+| `structure.test.mjs` | 6 | page structure: unique ids, every control labelled, headings, sign-out clears **every** login and register field |
+| `contrast.test.mjs` | 41 | WCAG AA contrast of the colour pairs, computed from the custom properties in `styles.css` |
+
+**The first run was not all green (honest history).** 5 of the first 99 failed, none in the running page: (1) `--line-strong` had a contrast of 2.54:1 (needs 3:1 for a control border), so the colour was darkened; (2) the security test also scanned code **comments**, which mention the forbidden words, so it now strips comments first; (3) the content policy still allowed `data:` images, which nothing needed, so `img-src 'self' data:` became `img-src 'self'`. After that 99 passed. The 100th and 101st tests were added after the browser run found real bugs (9c).
+
+**No mutation check was done on the web tests** (nobody broke the code on purpose to see whether a test fails). Treat the tests as a net with unknown holes.
+
+### 9b. Browser run against a real local stack
+
+One script (kept outside the repository) started a throw-away PostgreSQL 16 container, the **real engine** (uvicorn), the **real backend jar** and the web screen's own small static server, all with random secrets that were never printed; it stopped and removed everything afterwards (ports free, container gone). Checked in the browser pane:
+
+- The page loads; the status light turns "Server ready"; headers and the content policy are as in `vercel.json`; the console has no errors.
+- Empty sign-up form gives four plain messages. A real sign-up works. A wrong password says "e-mail address or the password is not correct" with the request id (it never says which).
+- Consents switch on one at a time; the steps unlock in order; **withdrawing a consent locks "Analyse" again** and switching it back restores it.
+- Demo data: 1,065 `SIMULATED` summaries stored in two batches. The three demo scenarios gave **55 Moderate** ("somewhat above usual"), **96 High** ("far above") and **20 Low** ("usual") on three different made-up people, each with a per-signal explanation, a trend with a one-day guess, ideas and the disclaimer. This shows the path works and the answers move in the expected direction on made-up data; it says **nothing** about accuracy on people.
+- Too little recent data (the demo's last 15 minutes had passed): "Not enough data yet. No number was made and nothing was saved", the saved count did not change.
+- Saved results: list, open one (shows only what was saved, with a note), "Delete all" with a confirmation box (works under the content policy; "Keep them" closes it and returns the focus).
+- Reload restores the session; sign-out clears the tokens and **every** form field; focus goes to the main area.
+- Keyboard: visible focus ring, a working "skip to main content" link.
+- In-page audit of the finished page: no control without a name, no duplicate id, one `h1`, live regions present, `lang` set.
+- Requests went only to the page's own address and the backend's (the last 200 of 404 in the log were checked).
+- Backend answers to a browser permission check: from the allowed address 200 with the right headers; from a stranger's address 403, also for a plain GET.
+- Sizes: 1280, 390 and 320 px wide (signed out, signed in with a result, sign-up with errors).
+
+### 9c. What the browser run found (all fixed, all after the unit tests were green)
+
+| Found | Fix |
+|---|---|
+| At 390 px the page scrolled sideways (width 527 px): single-column grids used `1fr`, which refuses to shrink below the content | every one-column grid uses `minmax(0, 1fr)`; checked again at 390 and 320 px |
+| After sign-out the **create-account form still held the previous person's name and e-mail** | sign-out now clears every login and register field; a unit test was added |
+| The trend chart's labels were cramped and oversized | redrawn with labelled 66 and 33 lines, short date ticks and a key sentence |
+| The saved-results table lost its "View" button on a phone | cards on screens up to 520 px, table roles kept |
+| A three-row sticky header filled a phone screen | not sticky on a phone |
+| Footer links were 20 px tall (too small to hit) | padded |
+| With the **backend stopped**, an analysis showed the right message, but the light at the top still said "Server ready" | the client now reports "answered or not" after every call and the light follows it; a unit test was added; the light no longer rewrites identical text (a screen reader would repeat it) |
+| With the backend stopped, a reload gave a signed-out page with **no word about why** (a second sign-out call wiped the message) | the page says "Your session could not be restored" and keeps the stored session; after a real 401 it says "Your session has ended" |
+
+Cosmetic, not fixed: a sign-out request shows as `ERR_ABORTED` in the network log although the server answered 204 (the old refresh token was then refused with 401, so sign-out did work). The browser's own console line for a wrong password (a 401) is expected.
+
+### 9d. Failure paths
+
+- **Engine stopped:** Analyse shows "The analysis service cannot be reached or did not answer in time. Nothing was stored." with the request id; no number appears; the saved count stays the same.
+- **Backend stopped:** Analyse shows "The server cannot be reached", the light turns red "Server not reachable right now"; a reload keeps the session and says why.
+- **Backend replaced by an empty one** (new database): the old tokens are refused and the page says "Your session has ended. Please sign in again."; the stored tokens are removed.
+
+### 9e. The live copies (run 2026-12-27)
+
+`https://stressguard-web-woad.vercel.app` and the backend `https://stressguard-api.vercel.app`, after both were deployed (`DEPLOYMENT.md` section 9):
+
+- Page and files: 200; all security headers present; `test/`, `package.json`, `README.md`, `scripts/` and `.vercelignore` answer 404.
+- CORS: preflight from the web address 200 (allow-origin = that address, allowed headers `authorization, content-type`, exposed `X-Request-Id, Retry-After`); from `https://evil.example` 403.
+- One made-up person through the real page: sign-up took 2.3 s, demo data 6.8 s, analysis 2.9 s, result **47 Moderate**, basis `SIMULATED`, five signals, one saved result. (The number differs from the local run because every demo person is made from a fresh random seed.) Reload restored the session; sign-out cleared everything; sign-in again worked; the saved result opened; **"Delete all" worked across the two addresses** ("Deleted 1 saved result."). The console stayed empty. The page's resource list shows **two** addresses only (the page's own and the backend's). Checked at a phone width (390 px) in the browser pane.
+- Cold start: the backend health check after the redeploy took 13.2 s (once).
+
+### 9f. NOT tested (do not assume it works)
+
+- **Other browsers** (Firefox, Safari, an older Chrome), **real phones and touch**, **a screen reader**, zoom of 200 % or larger text, high-contrast mode. Only one Chromium-based pane was used, and the "phone" was the same pane at 390 px.
+- **Any automated accessibility or speed tool** (axe, Lighthouse): they need a download that was not approved. The in-page audit above is a short script of mine, not a full audit; the contrast test covers the colour pairs, not text over images or states.
+- **Waiting for time:** the 15-minute access-token expiry was not waited out; renewal is covered by unit tests with a fake network and by the reload (which renews). A very slow or flaky network was not simulated.
+- **More than one page of saved results** (the list shows 5 a page; the browser checks never saved more than 5), **many accounts**, and **two tabs at once**.
+- **An attack on the page:** nobody tried to inject script or HTML into the running page, and no scanner was run (limit 43 in `SECURITY.md`).
+- **The engine stopped on the live copies** (done only on the local stack).
+- **Load:** none. The static files are served by Vercel; nobody measured anything.
+- **Wrong device clock or time zone:** the page only shows a hint (demo data is stamped with the device's clock); not tested with a wrong clock.
+- **Code coverage** was not measured.

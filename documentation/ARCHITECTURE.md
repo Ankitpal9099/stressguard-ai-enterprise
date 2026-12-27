@@ -1,4 +1,4 @@
-# Architecture (Phase 3 backend core, Phase 5 database and API, Phase 4 AI engine and its connection to the backend)
+# Architecture (Phase 3 backend core, Phase 5 database and API, Phase 4 AI engine and its connection to the backend, web screen)
 
 This document describes what **exists today**. Things planned for later phases are marked *planned*.
 
@@ -165,3 +165,28 @@ Method, limits and checks: `ai-engine/README.md` and `ai-engine/docs/MODEL_CARD.
 What is stored: the index, level, confidence, data family, number of records, window, the engine's explanation and the model id. What is **not** stored: the summaries sent (they are already stored), baselines (`user_baselines` stays empty: the engine uses the median and the median absolute deviation, the table has mean and standard deviation, so storing them there would mislabel them) and recommendations (`wellness_recommendations` stays empty: there is no endpoint to read or dismiss them; they are returned in the answer only). A person reads their results with `GET /predictions` and deletes all of them with `DELETE /predictions`; withdrawing `STRESS_ANALYSIS` stops new analyses but keeps the stored results until the person deletes them.
 
 Settings (all start with `STRESSGUARD_`, see `.env.example` and `DEPLOYMENT.md` section 8): `AI_ENGINE_URL`, `AI_ENGINE_API_KEY`, `AI_ENGINE_CONNECT_TIMEOUT`, `AI_ENGINE_READ_TIMEOUT`, `AI_ENGINE_MAX_RECORDS`, `ANALYSIS_REQUESTS_PER_MINUTE`. The application refuses to start with a key but no address, an address but no key, a key shorter than 32 characters, an `http://` address that is not `localhost`, or credentials, a query or a fragment inside the address.
+
+## 9. Web screen (2026-12-27)
+
+A small website in `web/` (plain HTML, CSS and JavaScript modules; no build step, no packages). It is **a test client for the API, not the Next.js dashboard of the master plan**.
+
+```
+browser --- static files (HTML, CSS, JS) ---> Vercel project "stressguard-web"   (no server code)
+browser --- HTTPS + bearer token, CORS ----> Vercel project "stressguard-api"   (the Java backend)
+```
+
+| Decision | Reason |
+|---|---|
+| No framework, no build, no packages | Nothing to download or to go out of date; the files that were tested are the files that are served; a reviewer can read all of it (about 1,800 lines). A real dashboard (Phase 2 of the plan) can replace it later without touching the backend |
+| The page talks only to the backend, and the address comes only from `config.js` | A link must not be able to point the page at another server; the content policy (`connect-src`) enforces it in the browser |
+| Tokens in `sessionStorage`, bearer header, `credentials: "omit"` | The backend has no cookies. This is simple and ends with the tab, but is readable by a script on the page (SECURITY.md item 42) |
+| One token renewal at a time, one retry | Refresh tokens work once; two parallel calls must not both renew (the second would look like a replay and end the session). Tested |
+| Every text from the server is a text node | No HTML from the server can run as code; `web/js/dom.js` has no way to create HTML from a string |
+| State is read back from the server | The three steps (consent, data, analyse) show what the server says, not what the page remembers; a reload or a second tab cannot show a wrong state |
+| The page makes only `SIMULATED` data | It has no device and no real readings; the real-readings option is disabled while none exist. Nothing the page shows as `MEASURED` can come from the page |
+| No clever fallbacks | A failed analysis shows the error and stores nothing; "not enough data" shows its reasons; nothing is invented |
+| The server light follows every call, and a short outage does not sign anyone out | The light at the top is set by the answer (or silence) of the last call, not only by the check at page load, so it cannot say "Server ready" while the server is gone. If the server cannot be reached when the page restores a session, the stored session is kept and the page says why; only a real "no" from the server ends it |
+
+Layout: one column on a phone, steps on the left and the result on the right from 940 px. Colours and focus rings are tested (contrast computed from the style sheet). The dial, the signal bars and the trend chart are drawn as SVG by `js/format.js` (the geometry is unit-tested) and `js/views.js`.
+
+Not claimed: it has not been tested in other browsers than the built-in one, on real phones, with a screen reader or with an automated accessibility tool; it has not been load-tested (it is static files, but nobody measured it).

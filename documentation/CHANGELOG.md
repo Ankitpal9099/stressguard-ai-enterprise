@@ -2,6 +2,38 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - a web screen for the analysis (2026-12-27)
+
+### Added
+
+- **`web/`: a small website** (plain HTML, CSS and JavaScript modules, no build, no packages). A person can create an account or sign in, give two separate consents, make **made-up** demo data (always `SIMULATED`), press "Analyse" and read the result: a dial, what each signal added, unusual readings, a trend with a plain one-day guess, general ideas and the disclaimer. Saved results can be listed, opened and deleted. It is a test client for the API, **not** the Next.js dashboard of the master plan. `web/README.md`.
+- A strict content policy and security headers in `web/vercel.json`; a local static server that applies the same headers (`web/scripts/serve.mjs`).
+- **101 unit tests** for the web screen (`node --test`), browser runs against the real backend, engine and a throw-away database, and a live check (`TESTING.md` section 9).
+- **Live test copy** on a new free Vercel project `stressguard-web`; the live backend now has `STRESSGUARD_CORS_ORIGINS` set to that one address and was deployed again (`DEPLOYMENT.md` section 9).
+
+### Changed
+
+- **No backend or engine source file changed.** Only one setting on the live backend project.
+- `ARCHITECTURE.md` (section 9), `SECURITY.md` (items 42 to 49), `DEPLOYMENT.md` (section 9), `TESTING.md` (section 9), `README.md`.
+
+### Fixed (found by the tests and the browser run, before anyone else used the page)
+
+- Sideways scrolling on a phone; the create-account form kept the previous person's name and e-mail after sign-out; a cramped trend chart; the saved-results table lost its button on a phone; a border colour with too little contrast; the content policy allowed `data:` images for nothing; the status light said "Server ready" after the server was gone; a reload during an outage gave no explanation. Details: `TESTING.md` 9a and 9c.
+
+### Not built (and why)
+
+- **A real wearable on this screen** and any `MEASURED` data from it: the screen has no device. It says so, and the "real readings" option is disabled while none exist.
+- **Deleting demo summaries or an account**: the API has no such endpoint.
+- **E-mail, password reset, a second factor, a privacy-notice text**: the backend has none of them.
+- **The Next.js dashboard**, charts of many days, organisation views.
+
+### Found, not fixed
+
+- Tokens live in `sessionStorage` and are readable by a script on the page (limit 42); a cookie would need backend changes.
+- Open sign-up on a public test copy (limit 44); every test run leaves a made-up person that cannot be deleted. The live database now holds three.
+- Not tested: other browsers, real phones, screen readers, any scanner, load (`TESTING.md` 9f). No mutation check was done on the web tests.
+- Still the same: the engine's accuracy on people is not measured; the result is a wellness indicator, not a medical measurement.
+
 ## Unreleased - the backend is connected to the AI engine (2026-12-26)
 
 ### Added

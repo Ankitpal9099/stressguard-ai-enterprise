@@ -1,0 +1,12 @@
+{
+  "name": "stressguard-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "StressGuard AI Enterprise - the website screen (plain HTML, CSS and JavaScript, no build step, no dependencies)",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "node scripts/serve.mjs"
+  }
+}
