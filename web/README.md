@@ -42,7 +42,10 @@ web/
 ├── index.html        the page (no inline script or style)
 ├── styles.css        all styles (colour variables, responsive grids, focus rings)
 ├── config.js         the only place with the backend address
-├── vercel.json       security headers (content policy etc.)
+├── vercel.json       security headers (content policy etc.; sw.js has its own policy)
+├── manifest.webmanifest  name, colours and icons, so a phone can install the page as an app
+├── sw.js             service worker: keeps the page's own files for a start without a network
+├── icons/            PNG icons for the phone (made by scripts/make-icons.py)
 ├── js/
 │   ├── app.js        state, sign-in, the three steps, saved results
 │   ├── api.js        the backend client (tokens, renewal, timeouts, error shape)
@@ -50,8 +53,10 @@ web/
 │   ├── format.js     numbers, dates, dial and chart geometry
 │   ├── messages.js   plain-English texts for every error code
 │   ├── demo.js       the made-up demo person (seeded random numbers)
+│   ├── pwa.js        registers the worker and shows the "Install app" button when the browser offers it
 │   └── dom.js        a tiny element builder that only creates text nodes
 ├── scripts/serve.mjs a local static server that applies the same headers
+├── scripts/make-icons.py  draws the PNG icons (needs Pillow; only if the dial changes)
 └── test/             unit tests (node --test)
 ```
 
@@ -74,9 +79,17 @@ cd web
 node --test test/
 ```
 
-101 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons) and colour contrast (WCAG AA computed from `styles.css`).
+115 tests, all passing (2026-12-27). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) and the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
+
+## Install it on a phone (an app icon, no app store)
+
+On Android, open the test copy in **Chrome**. The page shows an **Install app** button at the top when Chrome offers it; the Chrome menu (three dots) has **Install app** too. The page then opens full screen from the home screen like an app. On an iPhone use Safari, Share, **Add to Home Screen**; the install button does not appear there (and this was **not tested** on an iPhone).
+
+What installing gives you: an icon, a full-screen window and a page that still opens without a network. What it does **not** give you: it is the same website, so everything still needs the backend; without a connection the page says "Server not reachable right now". There is no separate Android package.
+
+The worker (`sw.js`) stores only the page's own files, loads the newest ones when online and uses the stored ones only when the network fails. It never touches a call to the backend, so no token, no signal value and no result is ever stored by it. `sw.js` has its own, still strict, content policy (`connect-src 'self'` and nothing else) because the worker downloads its own files; the page keeps `connect-src` for the backend only.
 
 ## Put it on Vercel
 

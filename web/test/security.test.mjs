@@ -9,7 +9,7 @@ const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => fs.readFileSync(path.join(web, p), "utf8");
 // the code without its comments (a comment may talk about innerHTML or show an example address)
 const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const jsFiles = ["config.js", ...fs.readdirSync(path.join(web, "js")).map((f) => "js/" + f)];
+const jsFiles = ["config.js", "sw.js", ...fs.readdirSync(path.join(web, "js")).map((f) => "js/" + f)];
 const html = read("index.html");
 const csp = Object.fromEntries(
   JSON.parse(read("vercel.json")).headers[0].headers.map((h) => [h.key, h.value]),

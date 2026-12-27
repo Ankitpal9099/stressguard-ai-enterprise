@@ -2,6 +2,27 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - the web screen can be installed on a phone (2026-12-27, later)
+
+### Added
+
+- **Installable app**: `web/manifest.webmanifest`, four PNG icons (`web/icons/`, drawn by `web/scripts/make-icons.py`), `web/sw.js` (a service worker that stores only the page's own files, network first) and `web/js/pwa.js` (registers it and shows an "Install app" button when the browser offers it). On Android, Chrome can put the page on the home screen as an app (full screen, starts without a network). There is **no** separate Android package.
+- 14 new tests (115 in total) and a mutation check of the new code (8 of 8 caught); `TESTING.md` section 9g.
+
+### Changed
+
+- `web/vercel.json`: page policy gains `manifest-src 'self'; worker-src 'self'`; **`/sw.js` has its own policy** (`connect-src 'self'` only) and `Cache-Control: no-cache`; the obsolete `interest-cohort` entry was removed from `Permissions-Policy`.
+- `web/scripts/serve.mjs` applies the rules of `vercel.json` per file (and serves manifest and PNG types).
+- The live web copy was deployed again by hand. **No backend change, no new setting.**
+
+### Fixed (found while testing this, before release)
+
+- The worker did not install: the page's own policy blocked its downloads. The local test server dropped every security header after the first version of the per-file rules (a dot-escaping mistake of mine).
+
+### Not tested
+
+- **A real phone and an iPhone**: no phone was connected; Edge reports the page as installable on the local and live copies. The desktop app's built-in browser cannot register workers. A new version reaching an installed copy was not watched.
+
 ## Unreleased - a web screen for the analysis (2026-12-27)
 
 ### Added

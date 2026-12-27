@@ -99,6 +99,7 @@ a:hover { color: #0e4442; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); }
 .btn-danger:hover:not(:disabled) { background: #8c2515; }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--brand); }
+.btn-install { min-height: 2.5rem; padding: .35rem .9rem; border-color: var(--brand); color: var(--brand); }
 .btn-block { width: 100%; }
 .spinner { width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }

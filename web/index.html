@@ -7,7 +7,10 @@
   <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy with made-up demo data. Not a medical device.">
   <meta name="color-scheme" content="light">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#17615e">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -21,6 +24,7 @@
       </a>
       <span class="badge badge-test" title="This is a test copy. Use made-up data only.">Test copy</span>
       <p class="server-status" id="server-status" role="status" aria-live="polite"><span class="dot dot-wait" aria-hidden="true"></span><span id="server-status-text">Checking the server...</span></p>
+      <button type="button" class="btn btn-install" id="install-btn" hidden>Install app</button>
       <div class="who" id="who" hidden>
         <span class="who-name" id="who-name"></span>
         <button type="button" class="btn btn-quiet" id="sign-out">Sign out</button>
@@ -159,5 +163,6 @@
 
   <noscript><p class="notice-nojs">This page needs JavaScript to run. It uses no tracking and no outside scripts.</p></noscript>
   <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/pwa.js"></script>
 </body>
 </html>

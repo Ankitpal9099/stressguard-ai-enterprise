@@ -17,13 +17,23 @@ const api = args.api ? args.api.replace(/\/+$/, "") : null;
 const productionOrigin = "https://stressguard-api.vercel.app";
 
 const vercel = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8"));
-const headers = Object.fromEntries(vercel.headers[0].headers.map((h) => [h.key, api ? h.value.replaceAll(productionOrigin, api) : h.value]));
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json" };
+// The rules of vercel.json, applied in order for the path asked for; a later rule replaces a header of an earlier one.
+// (The sources used there are plain paths, "(.*)" and one optional group, so a source is turned into an expression as it is;
+// only a dot that is not part of ".*" is escaped.)
+function headersFor(pathname) {
+  const merged = {};
+  for (const rule of vercel.headers) {
+    if (!new RegExp("^" + rule.source.replace(/\.(?!\*)/g, "\\.") + "$").test(pathname)) continue;
+    for (const h of rule.headers) merged[h.key] = api ? h.value.replaceAll(productionOrigin, api) : h.value;
+  }
+  return merged;
+}
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const hidden = [/^\/test(\/|$)/, /^\/scripts(\/|$)/, /^\/package\.json$/, /^\/node_modules(\/|$)/];
 
 const server = http.createServer((req, res) => {
   const send = (status, body, type = "text/plain; charset=utf-8") => {
-    res.writeHead(status, { ...headers, "Content-Type": type, "Cache-Control": "no-store" });
+    res.writeHead(status, { ...headersFor(pathname || "/"), "Content-Type": type, "Cache-Control": "no-store" });
     res.end(body);
   };
   let pathname;

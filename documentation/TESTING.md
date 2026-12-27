@@ -472,7 +472,7 @@ The old engine key was unreadable, so a new random key was made in memory and se
 
 Real runs on the development PC. The unit tests need only Node (v26 here; no packages). The browser checks used the browser pane of the desktop app, which is **one** browser (a Chromium-based one). All data is made up and labelled `SIMULATED`.
 
-### 9a. Unit tests: 101, all passing
+### 9a. Unit tests: 101 at first (115 after the install files, see 9g), all passing
 
 ```
 cd web
@@ -552,3 +552,43 @@ Cosmetic, not fixed: a sign-out request shows as `ERR_ABORTED` in the network lo
 - **Load:** none. The static files are served by Vercel; nobody measured anything.
 - **Wrong device clock or time zone:** the page only shows a hint (demo data is stamped with the device's clock); not tested with a wrong clock.
 - **Code coverage** was not measured.
+
+### 9g. The installable app (run 2026-12-27, after the commit `4fd7394`)
+
+Request: "show this in the Android app too". The earlier Android app was the first demo's installable web page (no separate package), so the same was done here: a manifest, PNG icons, a small service worker, an "Install app" button, and two changes to the content policy.
+
+**Unit tests: 115, all passing** (14 new in `test/pwa.test.mjs`): the manifest (fields, colours equal to the page's, a "test copy" name, icons that exist as real PNG files of the size they claim, both "any" and "maskable"); the page's links; the content policy (`manifest-src`, `worker-src`, and the worker file's own policy); the **service worker run in a small fake of its environment** (it answers only GET requests for the page's own files, leaves the backend alone, is network first, never stores an error or a redirect, removes only its own old caches, stores every file the page needs); the install script; and the local server's real headers (a test starts the server and asks it).
+
+**Mutation check of the new parts: 8 breaks, 8 caught** (the worker also handles other addresses; also answers POST; stores redirected answers; stores error answers; forgets a file; the manifest source is not allowed; a wrong icon size; the install script fetches something). Each file was put back and its SHA-1 compared. A later check put the header bug below back and the new test failed, as it should. (The first run of this check read nothing and reported "0 of 8"; the reading code was wrong, not the tests, and it was fixed and run again.)
+
+**Real browser: headless Edge** (the same engine as Chrome), driven over the DevTools protocol from a throw-away profile, against the local server and then the live address:
+
+| Check | Local | Live (HTTPS) |
+|---|---|---|
+| Page counts as installable (`getInstallabilityErrors`) | none | none |
+| Manifest parsed, 3 icons | yes | yes |
+| Browser's install offer reaches the page (the button's trigger) | yes | yes |
+| Service worker registered, active, controls the page | yes | yes |
+| Files stored | 13 of 13 | 13 of 13 |
+| Console errors | only the expected CORS refusal (the live backend allows only the live site) | none |
+| **Start with the server stopped** (reload after the worker is active) | page, style and script run; light says "Server not reachable right now" | not repeated live |
+
+A deep link to another page while offline shows the browser's own error page (by design: only the page's own files are stored).
+
+**What the checks found (all fixed):**
+
+- **The worker did not install**, silently: the cache was created but stayed empty and the registration disappeared. Cause: my own policy. The worker's file is served with the page's policy, whose `connect-src` allows only the backend, so the worker's downloads of its own files were blocked. Fix: `sw.js` gets its own rule with `connect-src 'self'` and nothing else; the page keeps its strict policy (`SECURITY.md` item 50).
+- **The local test server lost every security header** after I made it apply per-file rules: my code escaped every dot in the rule `/(.*)`, so that rule matched only dots. Found by reading the headers it sent; fixed; the new test starts the server and checks them (and fails with the bug put back).
+- My fake of the worker's environment did not run the install step the first time, and it stored full addresses where my test expected short ones: test mistakes, no defect in the worker.
+- Chrome warned on every load about the old `interest-cohort` entry in `Permissions-Policy`; removed.
+- A first design stored `index.html`; the host redirects that name, and a redirected page cannot be shown from a worker, so the start page is stored as `./` and a test forbids the other.
+
+**NOT tested (do not assume it works):**
+
+- **A real phone.** No phone was connected to this PC during this work. Chrome's own "Install app" step on Android, the icon on the real home screen (the round cut of the maskable icon), the full-screen window, and the result of opening it were **not seen on a phone**. Edge's report that the page is installable is strong evidence for Chrome, not a replacement for trying it.
+- **An iPhone** (Safari, "Add to Home Screen"): not tested; the install button does not appear there.
+- **The built-in browser pane of the desktop app cannot register service workers at all** ("An unknown error occurred when fetching the script"), so every worker check above used Edge instead.
+- **A new version reaching an already installed copy.** Network first is unit-tested with a fake; nobody installed one version, deployed the next and watched the phone pick it up.
+- **Several tabs or windows at once**, a full disk (the browser may refuse to store the files), clearing the browser's data while the app is installed.
+- **Any attack on the worker** (limit 50 in `SECURITY.md`).
+- Still true from 9f: other browsers, screen readers, scanners, load.
