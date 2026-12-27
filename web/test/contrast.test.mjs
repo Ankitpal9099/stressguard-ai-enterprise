@@ -67,6 +67,7 @@ const SHAPES = [
   ["ok", "surface", "gauge: low band"], ["warn", "surface", "gauge: moderate band"], ["err", "surface", "gauge: high band"],
   ["ok", "surface-2", "difference bar: below usual"], ["err", "surface-2", "difference bar: above usual"], ["err", "field", "border of a field with an error"],
   ["text", "surface", "gauge needle"], ["text-2", "surface-2", "difference bar: middle mark"],
+  ["accent", "accent-soft", "marker of the current screen in the menu"], ["text-2", "surface", "menu icons"],
   ["focus", "bg", "focus ring on the page"], ["focus", "surface", "focus ring on cards"], ["focus", "surface-2", "focus ring on nested panels and in the dialog"], ["focus", "accent-soft", "focus ring in the notice bar"],
 ];
 

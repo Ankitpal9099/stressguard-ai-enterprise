@@ -42,6 +42,8 @@ Settle UX-D1 to UX-D6. Turn the colour script from `UX_AUDIT.md` section 3 into 
 
 ### U2. App shell and navigation (M)
 
+**Status (2026-12-27, pushed and deployed): done for the four screens that exist today.** Built: four screens (Home, Devices and data, History, Privacy and account), menu (bottom bar on phones, side menu from 720 px with a collapse button), router by address fragment, honest start-up splash, screen fade (off under reduced motion), "Your path" card, focus and title handling. **Not built, on purpose (UX-D2):** right-hand info panel, toast, bottom sheet, a fifth item (Scan, AI chat, Baseline have no feature yet). 290 unit tests, 40 of 40 browser checks (headless Edge, both themes, six widths), older checks re-run; details in `TESTING.md` section 12. **No real phone, iPhone, tablet or screen reader was used; the signed-in screens were not opened on the live copy.**
+
 - Bottom navigation (UX-D2), router by address fragment, state kept between screens, page transitions (cross-fade, off under reduced motion), honest splash (progress = real steps: server check, session restore), the old flow moved into screens without losing any feature.
 - **Tests:** every destination reachable by keyboard; back button works; service worker file list updated and tested (`pwa.test.mjs`); sign-out clears state.
 - **Done when:** a browser run walks every destination and finds no console error and no dead button.

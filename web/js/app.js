@@ -6,11 +6,12 @@ import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
 import { formatBytes } from "./format.js";
 import { initThemeButton } from "./theme.js";
+import { createRouter, initNavToggle, ROUTES } from "./nav.js";
 import { buildDemoRecords, chunk, randomSeed, SCENARIOS } from "./demo.js";
 import { Collector } from "./band.js";
 import { BandConnection, bluetoothAvailable, describeBandError } from "./ble.js";
 import {
-  alertBox, analyseView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
+  alertBox, analyseNextLink, analyseView, pathView, bandStatsView, bandView, chip, consentView, CONSENT_ORDER, dataView, emptyResult, ERASE_WORD, eraseView, erasureSummary, errorBox,
   exportView, historyView, insufficientView, resultView, skeleton, storedView, waiting,
 } from "./views.js";
 
@@ -44,7 +45,10 @@ const state = {
   hasResult: false,
   band: { phase: "idle", detail: null, message: null, ack: false },
   account: { exporting: false, exportMessage: null, eraseOpen: false },
+  steps: { consent: "todo", data: "locked", analyse: "locked" }, // the same words the three chips show; the Home screen's path reads them
 };
+
+let router = null; // the screen switcher (js/nav.js), made in start()
 
 // ------------------------------------------------------------------------------------------------ the server light
 
@@ -54,6 +58,17 @@ function setServer(kind, text) {
   if (dot.className === "dot dot-" + kind && label.textContent === text) return; // a status region must not repeat itself
   dot.className = "dot dot-" + kind;
   label.textContent = text;
+  // the start-up splash shows the same real answer
+  $("splash-server").textContent = text;
+  $("splash-server-spin").hidden = kind !== "wait";
+}
+
+function showSplash() {
+  $("splash").hidden = false;
+}
+
+function hideSplash() {
+  $("splash").hidden = true;
 }
 
 async function checkServer() {
@@ -82,6 +97,8 @@ function showSignedOut(message) {
   replace($("export-body"));
   $("signed-in").hidden = true;
   $("who").hidden = true;
+  hideSplash();
+  if (router) router.setSignedIn(false);
   $("signed-out").hidden = false;
   replace($("login-msg"), message ? alertBox("info", message, "") : "");
   replace($("register-msg"));
@@ -105,9 +122,12 @@ async function enterApp(user) {
   state.user = user;
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
+  hideSplash();
+  router.setSignedIn(true);
   $("who").hidden = false;
   $("who-name").textContent = user.displayName || user.email;
   replace($("result-body"), emptyResult());
+  replace($("path-body"), waiting("Loading your page..."), skeleton());
   replace($("consent-body"), waiting("Loading your page..."), skeleton());
   replace($("data-body"), "");
   replace($("band-body"), "");
@@ -166,6 +186,7 @@ function consentState() {
 }
 
 function setStep(id, chipId, status) {
+  state.steps[id.replace("step-", "")] = status;
   const step = $(id);
   step.classList.toggle("is-done", status === "done");
   step.classList.toggle("is-locked", status === "locked");
@@ -197,6 +218,21 @@ function renderSteps() {
     onBasis: (b) => { state.basis = b; }, onRun: runAnalysis,
   }));
   setStep("step-analyse", "analyse-chip", !(c.storing && c.analysing && total > 0) ? "locked" : state.hasResult || (state.history && state.history.totalItems > 0) ? "done" : "todo");
+  renderPath(total);
+}
+
+/** The Home screen's path: the three steps with their real status and a link to the screen where each is done. */
+function renderPath(total) {
+  const st = state.steps;
+  const loaded = state.consents !== null && state.counts.SIMULATED !== null;
+  replace($("path-body"), pathView([
+    { no: 1, title: "Consent", status: st.consent, href: "#/account", linkText: "Privacy and account",
+      text: !loaded ? "Checking..." : st.consent === "done" ? "Both consents are on." : "Turn on both consents to use the other steps." },
+    { no: 2, title: "Data", status: st.data, href: "#/devices", linkText: "Devices and data",
+      text: !loaded ? "Checking what is stored..." : st.data === "locked" ? "Waits for the first consent." : total > 0 ? `${total} summaries stored.` : "Nothing stored yet. Connect your band or make demo data." },
+    { no: 3, title: "Analyse", status: st.analyse, href: null, linkText: "",
+      text: !loaded ? "Checking..." : st.analyse === "locked" ? "Needs both consents and some stored data." : st.analyse === "done" ? "You have a result below and in History." : "Ready: press Analyse my data below." },
+  ]));
 }
 
 function renderHistory() {
@@ -375,8 +411,10 @@ async function createDemo() {
       accepted += res.accepted;
       duplicates += res.duplicates;
     }
-    state.dataMessage = alertBox("ok", `Added ${accepted} made-up summaries.`,
+    const made = alertBox("ok", `Added ${accepted} made-up summaries.`,
       duplicates ? `${duplicates} were already stored from earlier today and were left as they were.` : "They are labelled SIMULATED and stored on a demo device.", { role: "status" });
+    const c = consentState();
+    state.dataMessage = [made, c.storing && c.analysing ? analyseNextLink() : null]; // the analysis is on the Home screen
     state.basis = "SIMULATED";
   } catch (e) {
     state.dataMessage = errorBox(e, { clockHint: CLOCK_HINT });
@@ -385,8 +423,8 @@ async function createDemo() {
   state.progress = null;
   await loadCounts();
   renderSteps();
-  const next = $("run-analysis");
-  if (next && !next.disabled && state.dataMessage) next.focus();
+  const next = document.querySelector("#data-body .next-link a");
+  if (next) next.focus();
 }
 
 function showResult(node) {
@@ -420,6 +458,7 @@ async function runAnalysis() {
 }
 
 function openStored(p) {
+  router.go("home"); // the result card is on the Home screen
   showResult(storedView(p));
 }
 
@@ -538,7 +577,7 @@ async function onEraseSubmit(e) {
     showErased(result);
     return;
   } catch (err) {
-    replace(msg, errorBox(err), bandWasOn ? alertBox("info", "Your band was disconnected.", "Connect it again in step 2 if you want to keep using it.") : null);
+    replace(msg, errorBox(err), bandWasOn ? alertBox("info", "Your band was disconnected.", "Connect it again on the Devices and data screen if you want to keep using it.") : null);
   }
   setBusy(button, false);
   password.value = "";
@@ -632,6 +671,14 @@ async function onRegister(e) {
 
 async function start() {
   initThemeButton({ button: $("theme-btn"), label: $("theme-label"), live: $("theme-live") });
+  const panels = {};
+  const links = {};
+  for (const route of ROUTES) {
+    panels[route.id] = $("panel-" + route.id);
+    links[route.id] = $("nav-" + route.id);
+  }
+  router = createRouter({ doc: document, win: window, shell: $("shell"), nav: $("nav"), panels, links, suffix: "StressGuard (test copy)", baseTitle: document.title });
+  initNavToggle({ shell: $("shell"), button: $("nav-toggle"), text: $("nav-toggle-text"), wide: window.matchMedia("(min-width: 1100px)").matches });
   $("repo-link").href = config.repoUrl;
   $("docs-link").href = config.docsUrl;
   $("show-login").addEventListener("click", () => toggleAuth("login"));
@@ -645,8 +692,7 @@ async function start() {
   });
   checkServer();
   if (api.hasSession()) {
-    $("signed-out").hidden = false;
-    replace($("login-msg"), waiting("Restoring your session..."));
+    showSplash(); // a stored session is being restored: show the real steps instead of flashing the sign-in form
     try {
       const user = await api.resume();
       if (user) {

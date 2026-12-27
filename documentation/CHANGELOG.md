@@ -2,6 +2,39 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - app shell and navigation, phase U2 (2026-12-27; built and tested on this computer, then pushed and deployed to the live web page the same day)
+
+### Added
+
+- **Four screens and a menu.** The old long page is now four screens, one shown at a time, each reachable from a menu and from the address (`#/home`, `#/devices`, `#/history`, `#/account`): **Home** (your path, analyse, result), **Devices and data** (your own band, demo data), **History** (saved results), **Privacy and account** (the two consents, download, delete). Only screens that work today are in the menu (decision UX-D2); nothing was added that does nothing.
+- **Menu:** a bottom bar on phones (icon and word, 60 px high, room for the home indicator), a side menu from 720 px (narrow with the word under the icon, or wide with the word beside it; a button collapses and expands it; wide by default from 1100 px; the choice is kept in memory only, not on the device).
+- **Router** `web/js/nav.js` (no library): address fragment chooses the screen, an unknown one goes Home, the back and forward buttons work, the skip link does not change the screen, the focus moves to the new screen's heading, the tab title names the screen, signing out hides the menu and every screen and clears the screen from the address.
+- **"Your path" card on Home:** three steps (consent, data, analyse) with their real status and a link to the screen where each is done. The status words come from the same state as before; nothing is invented.
+- **Honest start-up splash:** shown only while a stored session is restored; its two lines (server, session) show the real answers, no fake progress bar.
+- **Screen change:** a short fade (switched off by reduced motion).
+- **After demo data was made:** a "Go to Home to analyse" link that takes the focus (the analyse button is on another screen now).
+- Tests: new `web/test/nav.test.mjs` (21) and two new colour pairs in each theme in the contrast test (+4), plus changes in the structure, security, PWA and theme tests. **290 web tests in total** (265 before).
+
+### Changed
+
+- Service-worker cache `stressguard-shell-v4` (18 files, `js/nav.js` added); the old `v3` cache is removed at activation.
+- Texts that said "step 1" or "step 2" now name the screen ("on the Privacy and account screen"). The step numbers live only in the path card.
+- **The result layout depends on the width of the result card, not of the window** (CSS container queries). The browser run found that next to the side menu at 1024 px the gauge and the words no longer fitted side by side and the page scrolled sideways by 22 px.
+- `SECURITY.md` and `web/README.md`: the router is the one place that reads the address fragment (see the note in the security table).
+
+### Checked (details in `documentation/TESTING.md` section 12)
+
+- 290 of 290 web tests pass. Break-it check: 11 deliberate breaks of the navigation, page and styles plus 1 of the container rule, all caught.
+- Headless Edge against the real local stack: 40 of 40 checks (every screen by click and by keyboard, back and forward, unknown address, skip link, reload on a screen, splash, sign out and in, the old flow screen by screen, menu on phone, tablet and wide screen, collapse button, reduced motion, both themes at six widths with contrast, 44 px controls and sideways scroll). Older checks: account download and erase 32 of 32, fake band 27 of 27, install check clean (cache `v4`, 18 files).
+- Screenshots were looked at: two spacing flaws found and fixed (the download and delete boxes ran together; the path links were indented).
+
+### Not done
+
+- **Deployed** to the live web page (`stressguard-th9tnhfac`, web project only) after the owner's yes; checked live (`TESTING.md` 12e). The signed-in screens were **not** opened on the live copy (that needs a made-up account there).
+- No right-hand info panel, toast, bottom sheet or fifth menu item: Scan, AI chat and Baseline appear only when those features exist.
+- Not tested: a real phone, a tablet, an iPhone, a screen reader, Lighthouse or axe (downloads, need a yes), the live copy.
+- **A flaky check in my test script, found and fixed in the script, not in the page:** one contrast check failed in 4 of the 8 full runs that reached it because the headless test tab was sometimes hidden after a reload (visibility `hidden`, page clock at 0, so no colour fade could finish). The driver now brings the tab to the front; the two runs after that passed.
+
 ## Unreleased - design system and two themes, phases U0 and U1 (2026-12-27; pushed as `917ddfd`; deployed to the live web page the same day)
 
 ### Added
@@ -26,8 +59,8 @@ Format: newest first. Version numbers are placeholders until the first release.
 ### Not done
 
 - **Deployed** to the live web page (`stressguard-g3v1gru4e`, web project only) after the owner's yes; checked live (`TESTING.md` 11e). The signed-in screens were **not** exercised on the live copy (that would need a made-up account there).
-- **Backend test fix (found by GitHub CI after the push):** `TokenAttackTest.aTamperedSignatureIsRefused` failed in CI once (283 of 284) because the test helper changed only the LAST character of the token signature; for a 32-byte signature that character has 2 unused bits, so for 1 token in 16 the signature did not really change and the server rightly answered 200. **A weak test, not a hole in the app.** The helper now changes the first character; new unit test `TokenForgeTest` (2,000 signatures) fails on the old helper and passes on the new. Backend suite: **285 tests, all pass** locally (committed and pushed afterwards; the CI result of that push is not recorded here).
-- Toast, bottom sheet, tab bar, app shell and navigation (phase U2 onwards) are not built; nothing on the page was added that does nothing.
+- **Backend test fix (found by GitHub CI after the push):** `TokenAttackTest.aTamperedSignatureIsRefused` failed in CI once (283 of 284) because the test helper changed only the LAST character of the token signature; for a 32-byte signature that character has 2 unused bits, so for 1 token in 16 the signature did not really change and the server rightly answered 200. **A weak test, not a hole in the app.** The helper now changes the first character; new unit test `TokenForgeTest` (2,000 signatures) fails on the old helper and passes on the new. Backend suite: **285 tests, all pass** locally (committed and pushed afterwards as `828b7d7`; GitHub CI run 52091825924 on it: all four jobs passed).
+- Toast, bottom sheet, tab bar, app shell and navigation (phase U2 onwards) were not built in this step; nothing on the page was added that does nothing. (The app shell and navigation were built afterwards, see the entry above.)
 - Hindi, camera scanner, watch centre, assistant chat, notification centre, reports, digital twin are not built (several are blocked by missing features: see `UX_ROADMAP.md`).
 - Not tried: a real phone, an iPhone, a tablet, a screen reader, Lighthouse or axe (they are downloads and need your yes). Contrast is measured two ways (tokens in a test, and drawn pixels in one browser); gradients and images are not measured.
 

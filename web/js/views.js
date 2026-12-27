@@ -45,6 +45,34 @@ export function chip(kind, text) {
   return h("span", { class: `chip chip-${kind}` }, text);
 }
 
+/** The hint under a button that needs the first consent. The consent lives on another screen, so it says where. */
+function consentHint() {
+  return h("p", { class: "hint" }, "Turn on the first consent on the ", h("a", { href: "#/account" }, "Privacy and account"), " page to enable this.");
+}
+
+/** After demo data was made: the way to the analysis, which is on the Home screen. */
+export function analyseNextLink() {
+  return h("p", { class: "next-link" }, h("a", { class: "btn btn-primary", href: "#/home" }, "Go to Home to analyse"));
+}
+
+const PATH_CHIP = { done: ["done", "Done"], locked: ["locked", "Locked"], todo: ["todo", "To do"] };
+
+/**
+ * The three steps of the path with their real status and a link to the screen where each one is done.
+ * steps: [{ no, title, status: "done" | "todo" | "locked", text, href (or null for "you are here"), linkText }]
+ */
+export function pathView(steps) {
+  return h("ol", { class: "path" }, steps.map((step) => {
+    const [kind, word] = PATH_CHIP[step.status] || PATH_CHIP.todo;
+    return h("li", { class: `path-item is-${step.status}` },
+      h("span", { class: "step-no", "aria-hidden": "true" }, String(step.no)),
+      h("div", { class: "path-text" },
+        h("p", { class: "path-title" }, h("strong", null, step.title), " ", chip(kind, word)),
+        h("p", { class: "hint" }, step.text),
+        step.href ? h("a", { class: "btn btn-quiet path-link", href: step.href }, step.linkText) : null));
+  }));
+}
+
 // ------------------------------------------------------------------------------------------------ step 1: consent
 
 const CONSENT_TEXT = {
@@ -131,7 +159,7 @@ export function bandView({ supported, canConnect, phase, detail, message, ack, o
           ? h("button", { type: "button", class: "btn btn-block", id: "band-stop", onClick: onStop }, "Stop and send what is finished")
           : h("button", { type: "button", class: "btn btn-primary btn-block", id: "band-connect", disabled: !canConnect || !ack || busy ? true : undefined, onClick: onConnect },
             busy ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, busy ? "Connecting..." : "Connect band"),
-        !canConnect && !busy && !running ? h("p", { class: "hint" }, "Turn on the first consent to enable this.") : (!ack && !busy && !running ? h("p", { class: "hint" }, "Tick the box above to enable this.") : null))
+        !canConnect && !busy && !running ? consentHint() : (!ack && !busy && !running ? h("p", { class: "hint" }, "Tick the box above to enable this.") : null))
       : alertBox("info", "This browser cannot use Bluetooth bands", "Use Chrome on an Android phone, or Chrome or Edge on a computer. Safari (iPhone) and Firefox do not allow it."),
     phaseText(phase, detail) ? h("p", { class: "small", role: "status", id: "band-phase" }, phaseText(phase, detail)) : null,
     message,
@@ -187,7 +215,7 @@ export function dataView({ counts, newest, canCreate, scenario, busy, progress, 
         h("span", null, h("span", { class: "radio-title" }, s.label), h("span", { class: "radio-help" }, s.help))))),
     h("button", { type: "button", class: "btn btn-primary btn-block", id: "make-demo", disabled: !canCreate || busy ? true : undefined, onClick: onCreate },
       busy ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, busy ? "Creating demo data..." : "Create demo data"),
-    !canCreate && !busy ? h("p", { class: "hint" }, "Turn on the first consent to enable this.") : null,
+    !canCreate && !busy ? consentHint() : null,
     progress ? h("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(progress.percent), "aria-label": "Sending demo data" }, progressBar(progress.percent)) : null,
     message,
     h("p", { class: "hint" }, "Pressing it twice within 15 minutes mixes the two newest windows. Your data so far:"),
@@ -205,7 +233,7 @@ function progressBar(percent) {
 export function analyseView({ counts, canRun, basis, busy, onBasis, onRun }) {
   const choices = [
     { key: "SIMULATED", title: "Demo data", help: "Made-up readings made on this page (SIMULATED)." },
-    { key: "MEASURED", title: "Real readings", help: "Readings from your own band (MEASURED) and values you typed in (USER_ENTERED). Use \"Your own band\" above to add them." },
+    { key: "MEASURED", title: "Real readings", help: "Readings from your own band (MEASURED) and values you typed in (USER_ENTERED). Add them on the Devices and data page." },
   ];
   return h("div", null,
     h("p", { class: "small muted" }, "Looks at the last 15 minutes and compares them with your own usual resting state over the last 28 days. The two kinds of data are never mixed."),
@@ -220,7 +248,7 @@ export function analyseView({ counts, canRun, basis, busy, onBasis, onRun }) {
       })),
     h("button", { type: "button", class: "btn btn-primary btn-block", id: "run-analysis", disabled: !canRun || busy ? true : undefined, onClick: onRun },
       busy ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, busy ? "Analysing..." : "Analyse my data"),
-    !canRun && !busy ? h("p", { class: "hint" }, "Needs both consents and some stored data.") : null);
+    !canRun && !busy ? h("p", { class: "hint" }, "Needs both consents (on the ", h("a", { href: "#/account" }, "Privacy and account"), " page) and some stored data (on the ", h("a", { href: "#/devices" }, "Devices and data"), " page).") : null);
 }
 
 // ------------------------------------------------------------------------------------------------ the result

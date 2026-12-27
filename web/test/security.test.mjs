@@ -98,7 +98,13 @@ test("the backend address is a secure one (plain HTTP only for this computer) an
   const api = new URL(config.apiBase);
   assert.ok(api.protocol === "https:" || ["localhost", "127.0.0.1"].includes(api.hostname));
   assert.equal(api.username + api.password, "");
-  for (const f of jsFiles) assert.doesNotMatch(code(f), /location\.(search|hash)|URLSearchParams\(\s*(window\.)?location/, `${f} reads the page address`);
+  // js/nav.js is the one deliberate exception: the router reads the address fragment ("#/devices") to choose WHICH SCREEN to show.
+  // Its answer can only be one of four fixed ids (see nav.test.mjs), it never reaches the backend address, a request or the page text,
+  // and it still must not read the query string.
+  for (const f of jsFiles.filter((x) => x !== "js/nav.js")) assert.doesNotMatch(code(f), /location\.(search|hash)|URLSearchParams\(\s*(window\.)?location/, `${f} reads the page address`);
+  const nav = code("js/nav.js");
+  assert.doesNotMatch(nav, /location\.search|URLSearchParams/, "the router does not read the query string");
+  assert.doesNotMatch(nav, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|innerHTML|eval\(|import\s.*(api|config)/, "the router does not talk to the network, build HTML or import the backend client");
 });
 
 test("the files that must not be published stay out of the deployment", () => {

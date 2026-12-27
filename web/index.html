@@ -18,6 +18,30 @@
 <body>
   <a class="skip" href="#main">Skip to the content</a>
 
+  <div class="shell" id="shell" data-nav="rail">
+  <!-- The main menu: a bar at the bottom on phones, a side menu from 720 px up. Only screens that work are listed. Hidden until someone signs in. -->
+  <nav class="nav" id="nav" aria-label="Main" hidden>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Expand menu">
+      <svg class="nav-icon nav-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="nav-toggle-text" id="nav-toggle-text" aria-hidden="true">Expand</span>
+    </button>
+    <ul class="nav-list">
+      <li><a class="nav-link" id="nav-home" href="#/home">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-label">Home</span></a></li>
+      <li><a class="nav-link" id="nav-devices" href="#/devices">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="6.5" width="10" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 6.5V3.5h5v3M9.5 17.5v3h5v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-label">Devices</span></a></li>
+      <li><a class="nav-link" id="nav-history" href="#/history">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4M12 8v4.5l3 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-label">History</span></a></li>
+      <li><a class="nav-link" id="nav-account" href="#/account">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 20c.8-3.6 3.8-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="nav-label">Account</span></a></li>
+    </ul>
+  </nav>
+
+  <div class="shell-body">
   <header class="top">
     <div class="top-inner">
       <a class="brand" href="./" aria-label="StressGuard, start page">
@@ -44,6 +68,17 @@
   </div>
 
   <main id="main" tabindex="-1">
+
+    <!-- ===================================================================== start-up (only while a stored session is being restored; every line is a real step) -->
+    <div id="splash" class="splash" role="status" aria-live="polite" hidden>
+      <div class="splash-card card">
+        <p class="splash-name"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 22a12 12 0 0 1 24 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M16 22 22 12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg> StressGuard</p>
+        <ul class="splash-steps">
+          <li><span class="spinner" id="splash-server-spin" aria-hidden="true"></span><span id="splash-server">Checking the server...</span></li>
+          <li><span class="spinner" id="splash-session-spin" aria-hidden="true"></span><span id="splash-session">Restoring your session...</span></li>
+        </ul>
+      </div>
+    </div>
 
     <!-- ===================================================================== signed out -->
     <div id="signed-out" class="landing" hidden>
@@ -111,42 +146,63 @@
       </section>
     </div>
 
-    <!-- ===================================================================== signed in -->
+    <!-- ===================================================================== signed in: four screens, one shown at a time (js/nav.js) -->
     <div id="signed-in" class="app" hidden>
-      <aside class="steps" aria-label="Your path">
-        <h1 class="visually-hidden">Your StressGuard page</h1>
-        <ol class="step-list">
-          <li class="step card" id="step-consent" aria-labelledby="consent-h">
-            <header class="step-head"><span class="step-no" aria-hidden="true">1</span><h2 id="consent-h">Your consent</h2><span class="chip" id="consent-chip"></span></header>
-            <div class="step-body" id="consent-body"></div>
-          </li>
-          <li class="step card" id="step-data" aria-labelledby="data-h">
-            <header class="step-head"><span class="step-no" aria-hidden="true">2</span><h2 id="data-h">Your data</h2><span class="chip" id="data-chip"></span></header>
-            <div class="step-body" id="band-body"></div>
-            <div class="step-body" id="data-body"></div>
-          </li>
-          <li class="step card" id="step-analyse" aria-labelledby="analyse-h">
-            <header class="step-head"><span class="step-no" aria-hidden="true">3</span><h2 id="analyse-h">Analyse</h2><span class="chip" id="analyse-chip"></span></header>
-            <div class="step-body" id="analyse-body"></div>
-          </li>
-        </ol>
-      </aside>
 
-      <div class="results">
-        <section class="card result-card" aria-labelledby="result-h" aria-busy="false" id="result-card">
-          <h2 id="result-h">Your result</h2>
-          <div id="result-body"></div>
+      <section class="panel" id="panel-home" aria-labelledby="home-h" hidden>
+        <h1 id="home-h" tabindex="-1">Home</h1>
+        <p class="panel-intro">Where you are on your path, and the result of your last analysis.</p>
+        <div class="panel-grid">
+          <div class="panel-side">
+            <section class="card" id="path-card" aria-labelledby="path-h">
+              <h2 id="path-h">Your path</h2>
+              <div id="path-body"></div>
+            </section>
+            <section class="step card" id="step-analyse" aria-labelledby="analyse-h">
+              <header class="step-head"><h2 id="analyse-h">Analyse</h2><span class="chip" id="analyse-chip"></span></header>
+              <div class="step-body" id="analyse-body"></div>
+            </section>
+          </div>
+          <section class="card result-card" aria-labelledby="result-h" aria-busy="false" id="result-card">
+            <h2 id="result-h">Your result</h2>
+            <div id="result-body"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="panel panel-narrow" id="panel-devices" aria-labelledby="devices-h" hidden>
+        <h1 id="devices-h" tabindex="-1">Devices and data</h1>
+        <p class="panel-intro">Where your numbers come from: your own Bluetooth heart-rate band, or made-up demo data.</p>
+        <section class="step card" id="step-data" aria-labelledby="data-h">
+          <header class="step-head"><h2 id="data-h">Your data</h2><span class="chip" id="data-chip"></span></header>
+          <div class="step-body" id="band-body"></div>
+          <div class="step-body" id="data-body"></div>
         </section>
+      </section>
+
+      <section class="panel" id="panel-history" aria-labelledby="history-page-h" hidden>
+        <h1 id="history-page-h" tabindex="-1">History</h1>
+        <p class="panel-intro">Every analysis you saved. Open one to see it again.</p>
         <section class="card" aria-labelledby="history-h" id="history-card">
           <h2 id="history-h">Your saved results</h2>
           <div id="history-body"></div>
+        </section>
+      </section>
+
+      <section class="panel panel-narrow" id="panel-account" aria-labelledby="account-page-h" hidden>
+        <h1 id="account-page-h" tabindex="-1">Privacy and account</h1>
+        <p class="panel-intro">What you agreed to, and what you can do with your data.</p>
+        <section class="step card" id="step-consent" aria-labelledby="consent-h">
+          <header class="step-head"><h2 id="consent-h">Your consent</h2><span class="chip" id="consent-chip"></span></header>
+          <div class="step-body" id="consent-body"></div>
         </section>
         <section class="card" aria-labelledby="account-h" id="account-card">
           <h2 id="account-h">Your account and data</h2>
           <div id="export-body"></div>
           <div id="erase-body"></div>
         </section>
-      </div>
+      </section>
+
     </div>
   </main>
 
@@ -162,6 +218,8 @@
       <p class="foot-links"><a id="repo-link" href="#" rel="noopener noreferrer" target="_blank">Source code and documents</a> · <a id="docs-link" href="#" rel="noopener noreferrer" target="_blank">API page</a></p>
     </div>
   </footer>
+  </div><!-- /shell-body -->
+  </div><!-- /shell -->
 
   <dialog id="confirm" aria-labelledby="confirm-h" aria-describedby="confirm-text">
     <form method="dialog" class="confirm-form">

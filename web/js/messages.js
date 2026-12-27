@@ -3,7 +3,7 @@
 
 /** The reasons an analysis can give for "not enough data". */
 export const REASONS = {
-  NO_RECORDS: "No summaries of this kind are stored for you yet. Add some in step 2 first.",
+  NO_RECORDS: "No summaries of this kind are stored for you yet. Add some on the Devices and data screen first.",
   NO_CURRENT_DATA: "There is nothing from the last 15 minutes. With a band: keep it connected for a few minutes and press Analyse right after. With demo data: make fresh demo data and press Analyse right away.",
   TOO_FEW_RECORDS_IN_WINDOW: "There are too few readings in the last 15 minutes to say anything.",
   BASELINE_NOT_READY: "Your own usual resting state cannot be worked out yet. It needs at least 100 resting readings per signal, spread over at least 3 days.",
@@ -19,7 +19,7 @@ export function reasonText(code) {
 const BY_CODE = {
   UNAUTHORIZED: "You are not signed in, or your sign-in has expired. Please sign in again.",
   FORBIDDEN: "You are not allowed to do this.",
-  CONSENT_REQUIRED: "A consent is missing. Turn on both consents in step 1, then try again.",
+  CONSENT_REQUIRED: "A consent is missing. Turn on both consents on the Privacy and account screen, then try again.",
   EMAIL_TAKEN: "This e-mail address already has an account. Try signing in instead.",
   WEAK_PASSWORD: "That password is too weak. Use at least 12 characters, not your e-mail address and not the same few characters repeated.",
   WRONG_PASSWORD: "That password is not correct. Nothing was erased.",

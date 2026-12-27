@@ -6,16 +6,16 @@ A small website for the StressGuard backend: **sign in or create an account, giv
 
 ## What it does
 
-| Step | What the person does | What the screen calls |
+| Screen and part | What the person does | What the screen calls |
 |---|---|---|
-| Account | create an account (individual only) or sign in | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
-| 1. Consent | two separate switches, both off by default: *keep my summaries* and *analyse my summaries and keep the result* | `GET /consents`, `PUT /consents/{purpose}` |
-| 2a. Your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says what is stored and that it can be erased | `POST /devices`, `POST /biometrics` (a minute at a time) |
-| 2b. Demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
-| 3. Analyse | asks for an analysis of the last 15 minutes | `POST /analyses` |
-| Result | dial 0 to 100, what each signal did to the number, unusual readings, a trend with a plain one-day guess, general ideas, the disclaimer | (same answer) |
-| Saved results | list, open one, delete all (with a confirmation box) | `GET /predictions`, `DELETE /predictions` |
-| Your account and data | **Download my data**: one JSON file with everything stored about the person. **Delete my account**: password and the word `DELETE`, then every reading, summary, result, device, consent and session and the account itself are erased (an account that was the only one of its organisation also loses the organisation's name). The band is disconnected first and the form is removed from the page on sign-out | `GET /me/export`, `POST /me/erasure` |
+| Sign-in page | create an account (individual only) or sign in | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
+| Privacy and account: consent | two separate switches, both off by default: *keep my summaries* and *analyse my summaries and keep the result* | `GET /consents`, `PUT /consents/{purpose}` |
+| Devices and data: your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says what is stored and that it can be erased | `POST /devices`, `POST /biometrics` (a minute at a time) |
+| Devices and data: demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
+| Home: analyse | asks for an analysis of the last 15 minutes | `POST /analyses` |
+| Home: result | dial 0 to 100, what each signal did to the number, unusual readings, a trend with a plain one-day guess, general ideas, the disclaimer | (same answer) |
+| History: saved results | list, open one, delete all (with a confirmation box) | `GET /predictions`, `DELETE /predictions` |
+| Privacy and account: your account and data | **Download my data**: one JSON file with everything stored about the person. **Delete my account**: password and the word `DELETE`, then every reading, summary, result, device, consent and session and the account itself are erased (an account that was the only one of its organisation also loses the organisation's name). The band is disconnected first and the form is removed from the page on sign-out | `GET /me/export`, `POST /me/erasure` |
 
 What it does **not** do: read anything except a standard Bluetooth heart-rate band (no breathing, skin temperature, skin conductance, steps; no watch), erase the security log or the hosting provider's backups, send e-mail, reset a password, ask for a second factor. The screen says so at the bottom of the page.
 
@@ -30,10 +30,18 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 ## Design system (U0 and U1 of `documentation/audit/UX_ROADMAP.md`)
 
 * **Two themes, both measured.** Dark is the default for a device that asks for dark (`#0B0F17` page, `#42D6C5` accent); light is for a device that asks for light. The header button cycles **Auto, Dark, Light**. Auto follows the device. Every colour is a token in `styles.css`; a test fails if a colour literal appears anywhere else.
-* **Contrast is a test, not a promise.** `test/contrast.test.mjs` reads both themes from `styles.css` and checks 33 text pairs (4.5:1) and 19 shape pairs (3:1) in each theme (104 pair checks) plus 7 guards (the dark palette is the asked-for one, both themes define the same tokens, no colour literal outside the token blocks, spacing is a 4 px scale; 111 tests in all). Text on a bright button is dark in the dark theme, white on a deep colour in the light theme.
+* **Contrast is a test, not a promise.** `test/contrast.test.mjs` reads both themes from `styles.css` and checks 33 text pairs (4.5:1) and 21 shape pairs (3:1) in each theme (108 pair checks) plus 7 guards (the dark palette is the asked-for one, both themes define the same tokens, no colour literal outside the token blocks, spacing is a 4 px scale; 115 tests in all). Text on a bright button is dark in the dark theme, white on a deep colour in the light theme.
 * **Type and space.** System fonts first (Inter is named in the stack but **no font file is loaded**, so the content policy stays closed). Spacing is a 4 px scale, controls are at least 44 px high, focus rings are 3 px, reduced motion switches the shimmer and spinner off, forced-colours still works.
 * **The one thing kept on the device** is the theme word (`sg-theme`: `dark` or `light`; Auto removes it). It is a display preference, holds nothing about the person, and lives only in `js/theme.js` and `js/theme-init.js`. The security test still bans `localStorage` in every other file and checks that these two write nothing else.
-* **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet, tab bar, app shell and navigation (phase U2).
+* **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet, the right-hand info panel and a fifth menu item (Scan, AI chat, Baseline have no feature behind them yet).
+
+## Screens and navigation (U2 of `documentation/audit/UX_ROADMAP.md`; deployed 2026-12-27)
+
+* **Four screens, one shown at a time**, chosen by the address fragment: `#/home` (your path, analyse, result), `#/devices` (your own band, demo data), `#/history` (saved results), `#/account` (consents, download, delete). Only screens that work today are in the menu. Nothing else in the address is accepted: an unknown fragment goes Home, and the router never reads the query string, builds HTML or uses the network (`js/nav.js`, checked by `test/nav.test.mjs` and `test/security.test.mjs`).
+* **Menu:** a bar at the bottom on phones (60 px high links, room for the home indicator), a side menu from 720 px that a button collapses to icons and words below them or expands (wide by default from 1100 px; the choice is kept in memory only).
+* **Keyboard and screen reader:** the focus moves to the heading of the new screen after a menu link or the back button, the current link has `aria-current="page"`, the tab title names the screen, the skip link still works.
+* **Start-up splash:** only while a stored session is restored; its two lines show the real server and session answers (no fake progress).
+* **Result layout** follows the width of the result card (container queries), because the side menu takes room from it.
 
 ## Security choices (and their limits)
 
@@ -59,7 +67,8 @@ web/
 ├── sw.js             service worker: keeps the page's own files for a start without a network
 ├── icons/            PNG icons for the phone (made by scripts/make-icons.py)
 ├── js/
-│   ├── app.js        state, sign-in, the three steps, saved results
+│   ├── app.js        state, sign-in, the path, the four screens, saved results
+│   ├── nav.js        the four screens: address fragment, router, menu width (no library)
 │   ├── api.js        the backend client (tokens, renewal, timeouts, error shape)
 │   ├── views.js      what is drawn (dial, bars, chart, cards, table)
 │   ├── format.js     numbers, dates, dial and chart geometry
@@ -95,7 +104,7 @@ cd web
 node --test "test/*.test.mjs"
 ```
 
-265 tests, all passing (2026-12-27; 183 before the design system, see `documentation/TESTING.md` section 11). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+290 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

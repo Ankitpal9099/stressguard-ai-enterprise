@@ -15,7 +15,8 @@ test("every id on the page is unique", () => {
 test("every label, description and landmark name points at something that exists", () => {
   for (const m of html.matchAll(/\sfor="([^"]+)"/g)) assert.ok(ids.includes(m[1]), "label for " + m[1]);
   for (const m of html.matchAll(/aria-(?:labelledby|describedby)="([^"]+)"/g)) for (const id of m[1].split(/\s+/)) assert.ok(ids.includes(id), "aria reference " + id);
-  for (const m of html.matchAll(/href="#([^"]+)"/g)) if (m[1]) assert.ok(ids.includes(m[1]), "link to #" + m[1]);
+  // "#/home" style links are routes (js/nav.js), checked in nav.test.mjs; every other "#name" link must point at an id on the page
+  for (const m of html.matchAll(/href="#([^"/][^"]*)"/g)) assert.ok(ids.includes(m[1]), "link to #" + m[1]);
 });
 
 test("every field has a visible label and every button has a type and a name", () => {
@@ -35,7 +36,7 @@ test("the page has a language, a title, a viewport, one skip link, one main area
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.equal((html.match(/class="skip"/g) || []).length, 1);
   assert.equal((html.match(/<main\b/g) || []).length, 1);
-  assert.equal((html.match(/<h1\b/g) || []).length, 2, "one h1 for the signed-out view and one (hidden) for the signed-in view; only one is shown at a time");
+  assert.equal((html.match(/<h1\b/g) || []).length, 5, "one h1 for the signed-out view and one for each of the four signed-in screens; only one is shown at a time");
   const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
   for (let i = 1; i < levels.length; i += 1) assert.ok(levels[i] - levels[i - 1] <= 1, "heading levels jump at " + i);
 });
