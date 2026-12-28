@@ -2,7 +2,7 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
-## Unreleased - real data only (2026-12-28; built and tested on this computer only: NOT pushed, NOT deployed; web page only, no backend change)
+## Unreleased - real data only (2026-12-28; pushed as `1dcc082`; web page deployed live the same day; web page only, no backend change)
 
 The owner asked to see real data only. The page now **shows, counts, charts and analyses only real data by default**: readings from the person's own band (`MEASURED`) and values typed in (`USER_ENTERED`). Made-up demo data (`SIMULATED`) stays in the account if it was ever made, but it is **left out of every screen until the person switches it on** on the Devices and data screen.
 
@@ -36,7 +36,7 @@ The owner asked to see real data only. The page now **shows, counts, charts and 
 
 - A real phone, a real band with this switch, tablet, iPhone, Safari, Firefox, a screen reader, Lighthouse and axe; more than 100 saved results in a browser; the live copy. Because only the web page changed, the backend (302 tests, last run before this change) was not run again.
 
-## Unreleased - sleep and mood check-in (2026-12-27/28; built and tested on this computer only: NOT pushed, NOT deployed, V9 NOT run on the live database)
+## Unreleased - sleep and mood check-in (2026-12-27/28; pushed as `1dcc082`; web page and backend deployed live on 2026-12-28; V9 applied to the live database; not yet used live with a person)
 
 The owner asked for a "Sleep and mood check-in". The scope was cut to what can be done honestly: **sleep and mood only, typed in by the person**. Activity was left out (nothing measures it here), and there is **no "recovery", "readiness" or "sleep" score**: a number made from two typed answers would look like a measurement and is not one. The stress analysis does not read these notes.
 
