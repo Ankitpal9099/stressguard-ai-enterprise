@@ -284,7 +284,11 @@ dialog::backdrop { background: var(--scrim); }
 .notice p { max-width: 1180px; margin: 0 auto; padding: var(--s-3) max(var(--page-x), env(safe-area-inset-right)) var(--s-3) max(var(--page-x), env(safe-area-inset-left)); font-size: 0.875rem; color: var(--text); }
 
 /* ---- landing (signed out) */
-.landing { display: grid; gap: var(--s-6); grid-template-columns: minmax(0, 1fr); align-items: start; padding-top: var(--s-2); }
+.landing { display: grid; gap: var(--s-6); grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "auth" "more"; align-items: start; padding-top: var(--s-2); }
+/* phone: the heading, one short paragraph, then the sign-in card; the longer explanation comes after it */
+.landing > .intro { grid-area: intro; }
+.landing > .auth { grid-area: auth; }
+.landing > .landing-more { grid-area: more; }
 .lead { font-size: 1.0625rem; color: var(--text-2); max-width: 40rem; }
 .how { list-style: none; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); counter-reset: how; max-width: 40rem; }
 .how li { counter-increment: how; padding-left: 2.5rem; position: relative; }
@@ -640,7 +644,7 @@ table.history td.num { font-variant-numeric: tabular-nums; font-weight: 700; }
 @media (min-width: 940px) {
   :root { --page-x: 2rem; }
   main { padding-top: var(--s-8); padding-bottom: var(--s-12); }
-  .landing { grid-template-columns: minmax(0, 1fr) 26rem; gap: var(--s-10); }
+  .landing { grid-template-columns: minmax(0, 1fr) 26rem; grid-template-areas: "intro auth" "more auth"; gap: var(--s-6) var(--s-10); }
   .panel-grid { grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr); gap: var(--s-6); align-items: start; }
 }
 @media (max-width: 520px) {

@@ -2,6 +2,15 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - start page on a phone (2026-12-28; web page deployed live as `stressguard-cbvhkccnn` and pushed to GitHub the same day; web page only, no backend change)
+
+The owner asked for the page to be made better. A look at the live start page on a phone (390 px wide) showed one clear weakness: the sign-in card sat about **1,300 px down the page**, below a long explanation, so a person had to scroll past all of it to sign in. Now the order on a phone is the heading, one short paragraph, **the sign-in card**, and then the explanation (the three "how it works" points and the "What you should know first" box, unchanged, still on the page). From 940 px wide the layout is as before: the explanation on the left under the heading, the card on the right. In the page's source the order is now the same as what a phone shows, so keyboard and screen-reader order match.
+- Files: `web/index.html` (the explanation is a new section `landing-more` after the card), `web/styles.css` (named grid areas, one column on a phone, two from 940 px), `web/test/landing.test.mjs` (5 new tests). No new file in the service worker list.
+- Measured on a throw-away local server (headless Edge, 19 of 19 checks): the card now starts at 545 px at 360 and 390 px wide (before: about 1,300 px at 390 px), at 649 px at 320 px wide; the long text always comes after the card; no sideways scrolling at 320, 360, 390, 768 and 1,280 px; two columns at 1,280 px.
+- Web **391 tests, 0 failures** (386 before). Four deliberately broken versions (long text before the card, phone areas swapped, card not spanning both rows, long text hidden) were each caught by a test.
+- **Live check after the deploy:** all 24 live files identical to the local files; the same layout run against the live address gave the same numbers (19 of 19, card at 545 px on a 390 px phone); the 11 read-only start-page checks of 13l still pass (service worker active, cache v8, "Server ready", no console error).
+- **Not tested:** a real phone, iPhone, Safari, Firefox, a screen reader; the signed-in screens were not changed.
+
 ## Unreleased - real data only (2026-12-28; pushed as `1dcc082`; web page deployed live the same day; web page only, no backend change)
 
 The owner asked to see real data only. The page now **shows, counts, charts and analyses only real data by default**: readings from the person's own band (`MEASURED`) and values typed in (`USER_ENTERED`). Made-up demo data (`SIMULATED`) stays in the account if it was ever made, but it is **left out of every screen until the person switches it on** on the Devices and data screen.
