@@ -12,14 +12,18 @@ export const REASONS = {
   NO_BASELINE: "No personal baseline exists yet.",
 };
 
-export function reasonText(code) {
+/** @param demo false while made-up data is hidden: the text then does not point at demo data. */
+export function reasonText(code, demo = true) {
+  if (code === "NO_CURRENT_DATA" && !demo) {
+    return "There is nothing from the last 15 minutes. Keep your band connected for a few minutes and press Analyse right after.";
+  }
   return REASONS[code] || "The analysis could not make a number from this data.";
 }
 
 const BY_CODE = {
   UNAUTHORIZED: "You are not signed in, or your sign-in has expired. Please sign in again.",
   FORBIDDEN: "You are not allowed to do this.",
-  CONSENT_REQUIRED: "A consent is missing. Turn on both consents on the Privacy and account screen, then try again.",
+  CONSENT_REQUIRED: "A consent is missing. Turn on the consent that this needs on the Privacy and account screen, then try again.",
   EMAIL_TAKEN: "This e-mail address already has an account. Try signing in instead.",
   WEAK_PASSWORD: "That password is too weak. Use at least 12 characters, not your e-mail address and not the same few characters repeated.",
   WRONG_PASSWORD: "That password is not correct. Nothing was erased.",

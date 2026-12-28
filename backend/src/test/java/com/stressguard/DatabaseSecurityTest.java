@@ -99,7 +99,7 @@ class DatabaseSecurityTest {
                 """);
         assertThat(protectedTables).containsExactly("audit_logs", "biometric_daily_summaries", "biometric_records", "branches",
                 "consent_records", "departments", "devices", "notifications", "one_time_tokens", "organizations",
-                "refresh_tokens", "reports", "stress_predictions", "user_baselines", "users", "wellness_recommendations");
+                "refresh_tokens", "reports", "stress_predictions", "user_baselines", "users", "wellness_checkins", "wellness_recommendations");
     }
 
     @Test

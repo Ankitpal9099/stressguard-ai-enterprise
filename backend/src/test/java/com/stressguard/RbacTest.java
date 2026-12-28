@@ -98,6 +98,10 @@ class RbacTest extends TwoCompanyTest {
         m.put("DELETE /api/v1/predictions", new Rule(SELF_SERVICE, t -> api.delete(b + "/predictions", t)));
         // the data rights: the export is harmless to call; the erasure is called with a WRONG password on purpose, so that an
         // allowed role gets 400 (and nothing is erased) while a refused role gets 403
+        // the daily sleep and mood check-in: own data only, every person role, never the Super Admin
+        m.put("PUT /api/v1/checkins/{day}", new Rule(SELF_SERVICE, t -> api.put(b + "/checkins/" + java.time.LocalDate.now(java.time.ZoneOffset.UTC), api.map("mood", 3), t)));
+        m.put("GET /api/v1/checkins", new Rule(SELF_SERVICE, t -> api.get(b + "/checkins", t)));
+        m.put("DELETE /api/v1/checkins/{day}", new Rule(SELF_SERVICE, t -> api.delete(b + "/checkins/" + java.time.LocalDate.now(java.time.ZoneOffset.UTC), t)));
         m.put("GET /api/v1/me/export", new Rule(SELF_SERVICE, t -> api.get(b + "/me/export", t)));
         m.put("POST /api/v1/me/erasure", new Rule(SELF_SERVICE, t -> api.post(b + "/me/erasure",
                 api.map("password", "Definitely-Not-The-Password-1", "confirmation", "DELETE"), t)));
@@ -110,6 +114,7 @@ class RbacTest extends TwoCompanyTest {
         for (Role role : SELF_SERVICE) {
             assertThat(api.put("/api/v1/consents/BIOMETRIC_PROCESSING", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
             assertThat(api.put("/api/v1/consents/STRESS_ANALYSIS", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
+            assertThat(api.put("/api/v1/consents/WELLNESS_CHECKIN", api.map("granted", true, "policyVersion", "1"), byRole(role).access()).status()).isEqualTo(200);
         }
         int checks = 0;
         for (var entry : rules().entrySet()) {
@@ -140,7 +145,7 @@ class RbacTest extends TwoCompanyTest {
                 continue;
             }
             String[] parts = endpoint.split(" ", 2);
-            String path = parts[1].replace("{id}", UUID.randomUUID().toString()).replace("{purpose}", "BIOMETRIC_PROCESSING");
+            String path = parts[1].replace("{id}", UUID.randomUUID().toString()).replace("{purpose}", "BIOMETRIC_PROCESSING").replace("{day}", "2026-01-01");
             Api.Res res = api.send(org.springframework.http.HttpMethod.valueOf(parts[0]), path, "{}", null);
             assertThat(res.status()).as(endpoint + " without token").isEqualTo(401);
             probed++;

@@ -85,7 +85,7 @@ test("the page hands the router its callback and the info panel is redrawn from 
 // ------------------------------------------------------------------------------------------------ the list of screens
 
 test("the menu lists exactly the screens that exist, and every one has a link, a screen and a heading in the page", () => {
-  assert.deepEqual(ids, ["home", "devices", "history", "account"]);
+  assert.deepEqual(ids, ["home", "devices", "history", "checkin", "account"]);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(DEFAULT_ROUTE, "home");
   for (const r of ROUTES) {
@@ -101,7 +101,7 @@ test("the menu lists exactly the screens that exist, and every one has a link, a
 });
 
 test("every screen has the places the page code writes into, so no menu entry leads to an empty screen", () => {
-  const must = { home: ["path-body", "analyse-body", "result-body"], devices: ["band-body", "data-body"], history: ["history-body"], account: ["consent-body", "export-body", "erase-body"] };
+  const must = { home: ["path-body", "analyse-body", "result-body"], devices: ["band-body", "data-body"], history: ["history-body"], checkin: ["checkin-body", "checkin-grid-body"], account: ["consent-body", "export-body", "erase-body"] };
   for (const [id, wanted] of Object.entries(must)) {
     const start = html.indexOf(`id="panel-${id}"`);
     const rest = html.slice(start + 10);
@@ -114,7 +114,7 @@ test("every screen has the places the page code writes into, so no menu entry le
 test("every element the page code looks up exists in the page or is made by the views (nothing was lost in the restructure)", () => {
   const used = new Set([...app.matchAll(/\$\("([a-z0-9-]+)"\)/g)].map((m) => m[1]));
   const inPage = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
-  const views = read("js", "views.js") + read("js", "app.js");
+  const views = read("js", "views.js") + read("js", "app.js") + read("js", "checkin.js");
   const made = new Set([...views.matchAll(/\bid:\s*"([a-z0-9-]+)"/g)].map((m) => m[1]));
   const missing = [...used].filter((id) => !inPage.has(id) && !made.has(id));
   assert.deepEqual(missing, []);
@@ -136,7 +136,7 @@ test("an address fragment is a route, an unknown route, or none of our business"
   assert.equal(titleOf("nothing"), "");
 });
 
-test("whatever is in the address, the router can only show one of the four known screens", () => {
+test("whatever is in the address, the router can only show one of the five known screens", () => {
   const r = rig();
   r.router.setSignedIn(true);
   for (const hash of ["#/<img src=x onerror=alert(1)>", "#/../../etc", "#/home%00", "#/devices#x", "javascript:alert(1)"]) {

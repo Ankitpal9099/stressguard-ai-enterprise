@@ -99,7 +99,7 @@ function runWorker({ origin = "https://app.example.test", fetchImpl }) {
       skipWaiting: async () => {},
       clients: { claim: async () => {} },
     },
-    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v2", "stressguard-shell-v3", "stressguard-shell-v4", "stressguard-shell-v5", "stressguard-shell-v6"], delete: async (n) => { calls.push("delete " + n); return true; } },
+    caches: { open: async () => cache, keys: async () => ["stressguard-shell-v0", "other-app", "stressguard-shell-v2", "stressguard-shell-v3", "stressguard-shell-v4", "stressguard-shell-v5", "stressguard-shell-v6", "stressguard-shell-v7", "stressguard-shell-v8"], delete: async (n) => { calls.push("delete " + n); return true; } },
     Request: class { constructor(url, init) { this.url = new URL(url, origin + "/").href; this.init = init; } },
     Response: { error: () => "network-error" },
     URL,
@@ -130,7 +130,7 @@ test("the worker is network first: it uses and stores the fresh file, and uses t
   let installed;
   w.listeners.install({ waitUntil: (p) => { installed = p; } });
   await installed; // the install step stores the whole list once
-  assert.equal(w.store.size, 21, "all 21 files of the list are stored at install time");
+  assert.equal(w.store.size, 23, "all 23 files of the list are stored at install time");
   const first = await w.ask(w.origin + "/js/app.js");
   assert.ok(first.body.startsWith("v-"));
   assert.ok(w.store.has(w.origin + "/js/app.js"));
@@ -158,7 +158,7 @@ test("on activation the worker removes only its own old caches", async () => {
   let done;
   w.listeners.activate({ waitUntil: (p) => { done = p; } });
   await done;
-  assert.deepEqual(w.calls, ["delete stressguard-shell-v0", "delete stressguard-shell-v2", "delete stressguard-shell-v3", "delete stressguard-shell-v4", "delete stressguard-shell-v5"]);
+  assert.deepEqual(w.calls, ["delete stressguard-shell-v0", "delete stressguard-shell-v2", "delete stressguard-shell-v3", "delete stressguard-shell-v4", "delete stressguard-shell-v5", "delete stressguard-shell-v6", "delete stressguard-shell-v7"]);
 });
 
 test("every file the worker stores exists, and every file the page needs to start is stored", () => {

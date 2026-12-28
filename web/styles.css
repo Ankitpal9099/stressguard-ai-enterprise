@@ -197,12 +197,13 @@ a:hover { color: var(--accent-hover); }
 .form { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); }
 .field { display: grid; gap: var(--s-1); grid-template-columns: minmax(0, 1fr); }
 .field label { font-weight: 600; }
-input[type="text"], input[type="email"], input[type="password"] {
+input[type="text"], input[type="email"], input[type="password"], input[type="date"], select {
   font: inherit; min-height: var(--btn-h); padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-md);
   background: var(--field); color: var(--text); width: 100%;
   transition: border-color var(--dur) var(--ease);
 }
-input[aria-invalid="true"] { border-color: var(--err); box-shadow: inset 0 0 0 1px var(--err); }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--err); box-shadow: inset 0 0 0 1px var(--err); }
+input:disabled, select:disabled { opacity: 0.6; cursor: not-allowed; }
 .field-check { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-3); }
 .field-check label { font-weight: 400; }
 input[type="checkbox"], input[type="radio"] { width: 1.375rem; height: 1.375rem; margin: 0.125rem 0 0; accent-color: var(--accent); }
@@ -587,6 +588,48 @@ table.history td.num { font-variant-numeric: tabular-nums; font-weight: 700; }
   .nav-link { border-top: 0; border-left: 3px solid transparent; border-radius: var(--r-md); }
   .nav-link[aria-current="page"] { border-left-color: var(--accent); }
   .shell[data-nav="full"] .nav-link { flex-direction: row; justify-content: flex-start; gap: var(--s-3); min-height: var(--btn-h); padding: var(--s-2) var(--s-4); font-size: 1rem; }
+}
+
+/* ================================================================ 4c. sleep and mood check-in (js/checkin.js)
+   Colour never carries a meaning here: the mood is the number in the cell and the length of the bar, and each cell has a full
+   name for screen readers. The class names "ci-*", "has-note", "is-today" and "lvl-*" belong to this screen only. */
+/* the form and the grid sit side by side only when each has room for 44 px day cells; otherwise they are stacked */
+#panel-checkin .panel-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.ci-facts { margin: 0 0 var(--s-4); padding-left: var(--s-5); display: grid; gap: var(--s-2); color: var(--text-2); }
+.ci-facts strong { color: var(--text); }
+.ci-intro { margin: 0 0 var(--s-2); }
+.ci-form { margin-top: var(--s-2); }
+.ci-grid-wrap { min-width: 0; }
+.ci-locked { display: grid; gap: var(--s-3); justify-items: start; margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4); border: 1px solid var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); }
+.ci-locked p { margin: 0; }
+.ci-saved p { margin: 0; }
+.ci-range { margin: 0 0 var(--s-1); }
+.ci-summary { margin: 0 0 var(--s-3); font-weight: 600; }
+.ci-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); max-width: 34rem; margin-bottom: var(--s-3); }
+.ci-pad { display: block; min-height: 0; } /* an empty place before the first day, so that each column is one weekday */
+.ci-wd { text-align: center; font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
+.ci-cell {
+  font: inherit; color: var(--text); cursor: pointer; min-height: 3.5rem; min-width: 0; padding: var(--s-1);
+  display: grid; align-content: center; justify-items: center; gap: 0.125rem;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+}
+.ci-cell:hover { background: var(--surface-2); }
+.ci-cell.has-note { background: var(--accent-soft); border-color: var(--accent-line); }
+.ci-cell[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ci-cell.is-today .ci-day { color: var(--text); font-weight: 700; text-decoration: underline; }
+.ci-day { font-size: 0.8125rem; color: var(--text-2); line-height: 1.2; }
+.ci-mood { font-size: 1rem; font-weight: 700; line-height: 1.2; }
+.ci-bar { display: block; width: 100%; height: 0.25rem; border-radius: 0.125rem; background: var(--border); }
+.ci-bar.lvl-1 { background: linear-gradient(to right, var(--accent) 20%, var(--border) 20%); }
+.ci-bar.lvl-2 { background: linear-gradient(to right, var(--accent) 40%, var(--border) 40%); }
+.ci-bar.lvl-3 { background: linear-gradient(to right, var(--accent) 60%, var(--border) 60%); }
+.ci-bar.lvl-4 { background: linear-gradient(to right, var(--accent) 80%, var(--border) 80%); }
+.ci-bar.lvl-5 { background: var(--accent); }
+.ci-legend { margin-bottom: var(--s-2); }
+@media (max-width: 520px) {
+  /* on a phone the grid card gives its side padding to the day cells, so that they come close to 44 px wide */
+  #checkin-grid-card { padding-inline: var(--s-2); }
+  .ci-grid { gap: 0.125rem; }
 }
 
 /* ================================================================ 5. wider screens */

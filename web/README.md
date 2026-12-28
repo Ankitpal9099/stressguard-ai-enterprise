@@ -1,6 +1,6 @@
 # StressGuard web screen (test copy)
 
-A small website for the StressGuard backend: **sign in or create an account, give two consents, add data (made-up demo data, or your own Bluetooth heart-rate band), press "Analyse", read the result.** It is plain HTML, CSS and JavaScript (ES modules). There is **no build step and no npm package**: the files in this folder are the files that are served.
+A small website for the StressGuard backend: **sign in or create an account, give two consents, add data (your own Bluetooth heart-rate band; made-up demo data only if you switch it on), press "Analyse", read the result.** The page shows **real data only** by default. It is plain HTML, CSS and JavaScript (ES modules). There is **no build step and no npm package**: the files in this folder are the files that are served.
 
 > **Not a medical device.** The screen shows a wellness indicator that compares a few body signals with the person's own usual resting state. It is not a diagnosis and must never be used for decisions about work, pay or discipline. The calculation is a fixed formula, not a trained model; nobody has measured how accurate it is for real people.
 
@@ -11,7 +11,7 @@ A small website for the StressGuard backend: **sign in or create an account, giv
 | Sign-in page | create an account (individual only) or sign in | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
 | Privacy and account: consent | two separate switches, both off by default: *keep my summaries* and *analyse my summaries and keep the result* | `GET /consents`, `PUT /consents/{purpose}` |
 | Devices and data: your own band | reads a Bluetooth heart-rate band with the browser's Web Bluetooth (heart rate and beat gaps), makes one summary per finished minute (average heart rate, heart-rate variability when the beat gaps are clean), labelled `MEASURED`, stored on a `BLE_HEART_RATE_BAND` device. A tick box first says what is stored and that it can be erased | `POST /devices`, `POST /biometrics` (a minute at a time) |
-| Devices and data: demo data | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
+| Devices and data: demo data (hidden until switched on with "Show made-up demo data too") | makes up one person: 7 earlier resting days and the last 15 minutes (1,065 one-minute summaries), always labelled `SIMULATED`, stored on a demo device | `POST /devices`, `POST /biometrics` (batches of at most 1,000) |
 | Home: analyse | asks for an analysis of the last 15 minutes | `POST /analyses` |
 | Home: result | dial 0 to 100, what each signal did to the number, unusual readings, a trend with a plain one-day guess, general ideas, the disclaimer | (same answer) |
 | History: saved results | list, open one, delete all (with a confirmation box) | `GET /predictions`, `DELETE /predictions` |
@@ -34,11 +34,12 @@ What it does **not** do: read anything except a standard Bluetooth heart-rate ba
 * **Type and space.** System fonts first (Inter is named in the stack but **no font file is loaded**, so the content policy stays closed). Spacing is a 4 px scale, controls are at least 44 px high, focus rings are 3 px, reduced motion switches the shimmer and spinner off, forced-colours still works.
 * **The one thing kept on the device** is the theme word (`sg-theme`: `dark` or `light`; Auto removes it). It is a display preference, holds nothing about the person, and lives only in `js/theme.js` and `js/theme-init.js`. The security test still bans `localStorage` in every other file and checks that these two write nothing else.
 * **Not built yet** (waiting for the screens that use them, so no part ships unused): toast, bottom sheet and a fifth menu item (Scan, AI chat, Baseline have no feature behind them yet).
+* **Real data only (built and tested on this computer only on 2026-12-28; NOT pushed, NOT deployed).** By default the page shows, counts, charts and analyses only real data (`MEASURED` from your own band, `USER_ENTERED`). Made-up demo data (`SIMULATED`) stays in the account if it was ever made, but it is left out of every screen until you press "Show made-up demo data too" on Devices and data; "Back to real data only" hides it again. The choice is kept in memory only (a reload or a sign-out hides made-up data again; nothing is written to the device). What is left out is said in words on Home and History ("Made-up demo data is hidden: ... It is not deleted."), and the info panel shows the made-up count as "(hidden)". Limits: the server cannot filter saved results, so while made-up data is hidden the newest 100 saved results are loaded and filtered by the page; hiding is not a privacy control (the data is still stored, exported and erased with the account); "Delete all my saved results" deletes every saved result, also the hidden ones, and its question says so. See `documentation/TESTING.md` 13k.
 * **Info panel and notification centre (built, pushed and deployed 2026-12-27; checked live with one made-up person).** The info panel is a column on the right from 84 rem (1344 px) and a fold-out under the screen on narrower ones; it explains the screen and shows where your own data stands, read from what the page loaded (it says "Loading..." until then). The bell in the header opens a list of up to 30 **real events of this visit** (a consent saved, data added, band connected or lost, analysis saved, results deleted, a file downloaded, the server not answering). It is in memory only: nothing is stored on the device or sent, there are no push messages, and the list is emptied on sign-out.
 
 ## Screens and navigation (U2 of `documentation/audit/UX_ROADMAP.md`; deployed 2026-12-27)
 
-* **Four screens, one shown at a time**, chosen by the address fragment: `#/home` (your path, analyse, result), `#/devices` (your own band, demo data), `#/history` (saved results), `#/account` (consents, download, delete). Only screens that work today are in the menu. Nothing else in the address is accepted: an unknown fragment goes Home, and the router never reads the query string, builds HTML or uses the network (`js/nav.js`, checked by `test/nav.test.mjs` and `test/security.test.mjs`).
+* **Five screens, one shown at a time** (the fifth, `#/checkin`, is built and tested on this computer only and **not yet deployed**; the live copy still has four), chosen by the address fragment: `#/home` (your path, analyse, result), `#/devices` (your own band, demo data), `#/history` (saved results), `#/checkin` (sleep and mood notes, typed in by you), `#/account` (consents, download, delete). Only screens that work today are in the menu. Nothing else in the address is accepted: an unknown fragment goes Home, and the router never reads the query string, builds HTML or uses the network (`js/nav.js`, checked by `test/nav.test.mjs` and `test/security.test.mjs`).
 * **Menu:** a bar at the bottom on phones (60 px high links, room for the home indicator), a side menu from 720 px that a button collapses to icons and words below them or expands (wide by default from 1100 px; the choice is kept in memory only).
 * **Keyboard and screen reader:** the focus moves to the heading of the new screen after a menu link or the back button, the current link has `aria-current="page"`, the tab title names the screen, the skip link still works.
 * **Start-up splash:** only while a stored session is restored; its two lines show the real server and session answers (no fake progress).
@@ -74,8 +75,9 @@ web/
 ├── sw.js             service worker: keeps the page's own files for a start without a network
 ├── icons/            PNG icons for the phone (made by scripts/make-icons.py)
 ├── js/
-│   ├── app.js        state, sign-in, the path, the four screens, saved results
-│   ├── nav.js        the four screens: address fragment, router, menu width (no library)
+│   ├── app.js        state, sign-in, the path, the five screens, saved results, the check-in
+│   ├── nav.js        the five screens: address fragment, router, menu width (no library)
+│   ├── checkin.js    the sleep and mood check-in: reading the form without guessing, the 28-day grid, the 7-day summary (typed-in values only)
 │   ├── dash.js       the Home overview: ring, bars and signal cards with line charts (drawn from stored data only)
 │   ├── info.js       the info panel: what the screen is for and where your own data stands (read from what was loaded)
 │   ├── notices.js    the notification centre: a short in-memory list of real events of this visit (nothing stored or sent)
@@ -84,6 +86,7 @@ web/
 │   ├── format.js     numbers, dates, dial and chart geometry
 │   ├── messages.js   plain-English texts for every error code
 │   ├── demo.js       the made-up demo person (seeded random numbers)
+│   ├── realdata.js   "real data only": what counts as real, what is left out and the words that say so
 │   ├── band.js       real readings: reads one heart-rate message, cuts the stream into minutes, summarises, queues and sends them
 │   ├── ble.js        the Web Bluetooth connection (choose, connect, reconnect, screen lock, stop)
 │   ├── pwa.js        registers the worker and shows the "Install app" button when the browser offers it
@@ -114,7 +117,7 @@ cd web
 node --test "test/*.test.mjs"
 ```
 
-337 tests, all passing (2026-12-27; 183 before the design system, 265 before the navigation, 290 before the Home overview; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
+386 tests, all passing (2026-12-28; 367 before "real data only", 337 before the sleep and mood check-in, 183 before the design system, 265 before the navigation, 290 before the Home overview; see `documentation/TESTING.md` sections 11 and 12). They cover: number and date formatting, the dial and chart geometry, the demo data (ranges, determinism, only `SIMULATED`, batch sizes), the backend client (bearer header, one renewal for parallel 401s, token rotation, error shapes, timeouts, sign-out), the error texts (compared with the codes the engine and backend can send), security rules (no `innerHTML`, no `eval`, no `localStorage`, content policy), page structure (unique ids, labels, headings, buttons), colour contrast (WCAG AA computed from `styles.css`) the install files (manifest, icons, the service worker run in a small fake, the headers the local server sends) and the band (message parsing, variability, the minute summaries, the send queue with offline, refusal and consent cases, and the Bluetooth connection run against a fake band with browser-like timers).
 
 What they do **not** cover is listed in `documentation/TESTING.md` (section 9).
 

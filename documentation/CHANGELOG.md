@@ -2,6 +2,66 @@
 
 Format: newest first. Version numbers are placeholders until the first release.
 
+## Unreleased - real data only (2026-12-28; built and tested on this computer only: NOT pushed, NOT deployed; web page only, no backend change)
+
+The owner asked to see real data only. The page now **shows, counts, charts and analyses only real data by default**: readings from the person's own band (`MEASURED`) and values typed in (`USER_ENTERED`). Made-up demo data (`SIMULATED`) stays in the account if it was ever made, but it is **left out of every screen until the person switches it on** on the Devices and data screen.
+
+### Added
+
+- **A switch "Show made-up demo data too" / "Back to real data only"** on the Devices and data screen (`web/js/realdata.js`, new). Off is the default on every visit. The choice lives **in memory only**: a reload and a sign-out switch it off again; it is never written to local or session storage (a test checks this).
+- **While it is off:** no button or text offers to make demo data (the start page and the Devices screen say so); Analyse offers only the real choice and always asks the server for `MEASURED` (the server reads real data as `MEASURED` plus `USER_ENTERED`); the Home overview and the signal cards use only real summaries and the made-up ones are not even fetched for charts (only their count, to say how many are hidden); History lists only real saved results; the path card, the info panel and the "not enough data" text no longer point to demo data.
+- **What is left out is said in words, never silently:** a line on Home and History ("Made-up demo data is hidden: 1065 made-up summaries and 1 saved result made from demo data. It is not deleted.") with a link to the switch; the info panel shows "1065 (hidden)".
+- **The delete question tells the whole truth.** The server deletes every saved result, also the ones that are not listed. While made-up data is hidden the question says "all your saved results: 1 shown here and 1 more that are not shown (made from demo data, or older than the newest 100)".
+
+### Limits (kept on purpose, stated here)
+
+- The server cannot filter saved results by data kind, so while made-up data is hidden the page loads the newest **100** saved results and filters and pages them itself. If there are more than 100, the line says how many older ones were not checked. This was unit-tested, **not tried in a browser with more than 100 results**.
+- Hiding is a display choice, not a privacy control: the made-up summaries are still stored, still in the data export and still removed by the erasure.
+- A band cannot supply breathing, skin temperature, skin conductance or steps: those cards stay empty, as before. No page creates `USER_ENTERED` summaries, so that row is zero unless something else stored them (counted in unit tests only).
+- The Notifications list keeps this visit's events, also "Added N made-up summaries" from before the person switched back; they are true events of the visit.
+
+### Found by the tests and fixed in this change
+
+- **Late answers drew into the page after sign-out.** An answer that arrived after "Sign out" redrew the last person's overview, History and info panel into the hidden page (found when the new browser run switched and signed out in the same moment). The five drawing functions now stop when nobody is signed in. This is an older fault of the same kind as the one that the sign-out clean-up of 2026-12-27 fixed; it was not caused by the switch.
+- **Sign-out left the path, band, data, analyse, History, result and consent boxes filled** (hidden, until the next sign-in). They are emptied now (older fault).
+- **A race I found while writing the break-it run:** a demo analysis that finished after the person had switched made-up data off would have been drawn onto Home. Fixed (the result is saved but not drawn; a note says so); a unit test and a browser check were added.
+
+### Tests
+
+- Web **386 tests, 0 failures** (367 before; 19 new in `realdata.test.mjs`; two older tests changed on purpose: the number of cached files 22 to 23, and the list of old caches; the cache name is now `v8`). Five deliberately broken copies of `realdata.js` (basis not forced, filter widened, made-up data counted while hidden, the "older ones" line dropped, the page number not kept inside the list) were run against the tests and every one was caught.
+- Browser run on the local stack: the new driver **47 of 47**, the break-it driver **16 of 16**; the older drivers, run again on the final code, **dash 16 of 16, info 33 of 33, nav 40 of 40, check-in 59 of 59, account 32 of 32, band 27 of 27**. The older drivers had to be changed on purpose: they now press "Show made-up demo data too" first, four expected texts changed (the info panel's zeros, the bell's two entries, the Home path wording), and two of them now wake the headless browser after a dialog click (the same dialog-event quirk as in 13j). The first runs had failures; `TESTING.md` section 13k lists them.
+- The real-data checks used **test records posted to the local throw-away stack**: the demo builder's output relabelled `MEASURED` on a band-type device. **No real band was used in this run**, and these records are not real measurements; they only show what the page does with data that is labelled real.
+
+### Not tested
+
+- A real phone, a real band with this switch, tablet, iPhone, Safari, Firefox, a screen reader, Lighthouse and axe; more than 100 saved results in a browser; the live copy. Because only the web page changed, the backend (302 tests, last run before this change) was not run again.
+
+## Unreleased - sleep and mood check-in (2026-12-27/28; built and tested on this computer only: NOT pushed, NOT deployed, V9 NOT run on the live database)
+
+The owner asked for a "Sleep and mood check-in". The scope was cut to what can be done honestly: **sleep and mood only, typed in by the person**. Activity was left out (nothing measures it here), and there is **no "recovery", "readiness" or "sleep" score**: a number made from two typed answers would look like a measurement and is not one. The stress analysis does not read these notes.
+
+### Added
+
+- **Database `V9__wellness_checkins.sql`.** Table `wellness_checkins` (one row per person and day; hours slept 0 to 24, sleep quality 1 to 5, mood 1 to 5, at least one of the three; `source` can only be `USER_ENTERED`), row-level security that needs both the organisation and the person (forced), the application role may select, insert and delete and update only the three answers, the version and the time; the fourth consent purpose `WELLNESS_CHECKIN`; three permissions for the five roles that are people (never the platform operator); `erase_person` re-created so that it also removes the notes and counts them.
+- **API** (50 endpoints now, 47 before): `PUT /api/v1/checkins/{day}` (needs the new consent; 201 for a new day, 200 for a replaced one; saving again replaces the whole day), `GET /api/v1/checkins` (newest first, paged, `from`/`to`; needs no consent), `DELETE /api/v1/checkins/{day}` (needs no consent). A new strict reader (`WholeNumber`) refuses `2.5`, `3.0`, `"3"` and `true` for the two 1-to-5 answers instead of rounding them.
+- **Data rights:** the export lists the notes (`checkins`); the erasure deletes them and says how many ("10 sleep and mood notes").
+- **Web screen "Check-in"** (`web/js/checkin.js`, new; fifth entry of the menu): a form for one day (hours, how well, mood), a grid of the last 28 days in seven weekday columns (the mood is a number and a bar length in each cell, never colour alone; the whole day is in the cell's name), a plain summary of the last 7 days that says how many days and nights it covers, a question dialog before a delete, words that say the notes are typed in and not measured. With the consent off the form is greyed out and has no save button, but a saved day can still be looked at and deleted. A third switch on the Privacy and account screen; two new rows in the info panel; the bell lists saved, replaced and deleted notes. Cache `stressguard-shell-v7`, 22 files.
+
+### Found by tests and fixed in this change
+
+- The application's JSON reader turned a mood of `2.5` into `2` and stored it (answered 201). Found by `CheckinApiTest`; fixed with the strict reader. **The same silent rounding is expected on older endpoints** (for example the heart rate in `POST /biometrics` is a plain `Integer` with the same default reader); this was read from the code, **not tried with a request**, and those endpoints were not changed.
+- A form submitted by hand while saving is switched off reached a missing save button, threw an error and left the screen busy. Found by the page break-it run; fixed (the save stops first and says "Saving is switched off"); a unit test was added.
+- The day cells of the grid were too narrow at 1024 px (31.8 px) and 390 px (41.7 px). Found by the browser run; fixed (the two cards stack unless each has room). At 320 and 360 px the cells are still **36.8 and 42.6 px wide, under the 44 px target** (56 px high; the whole day is also in the cell's name).
+
+### Tests
+
+- Backend **302 tests, 0 failures** (285 before). Web **367 tests, 0 failures** (337 before). Browser run on the local stack **59 of 59** (5 runs passed after the driver was fixed; see `TESTING.md` 13j for the failures that were the driver's own and for the dialog event that a headless browser does not always deliver). Server break-it 64 of 65 as expected (the 65th was a wrong guess of mine, see `TESTING.md`); page break-it 12 of 12.
+
+### Not tested
+
+- A real phone, tablet, iPhone, Safari, Firefox, a screen reader, Lighthouse and axe; the change of day near midnight far from UTC; load; `V9` on the live Neon database; the live copy. The application has no limit on the size of a request body of its own (a 2 MB body was accepted on the check-in endpoint).
+- **Limits kept on purpose:** no retention period for the notes yet; the consent text is short and not legally reviewed; the notes are health-related data in plain columns, like the readings.
+
 ## Unreleased - right-hand info panel and notification centre (2026-12-27; built and tested on this computer, pushed as `f62a9f6`, then deployed live and checked there, see `TESTING.md` 13i)
 
 The owner asked to finish the eight features that were listed as "not built yet". Two of them can be built honestly from real data and are in this change. The other six need a decision, an account, a device or data that only the owner can give; they are listed at the end of this entry, not faked.

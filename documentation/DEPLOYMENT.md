@@ -64,7 +64,7 @@ CREATE ROLE stressguard_app   LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREA
 CREATE DATABASE stressguard OWNER stressguard_owner;
 ```
 
-- [ ] Start the application once: Flyway applies `V1`-`V8` as the owner (V8 adds the erase-and-export rights; it needs no superuser, and `StrictOwnerErasureTest` proves it on a database whose owner is an ordinary role). Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
+- [ ] Start the application once: Flyway applies `V1`-`V9` as the owner (V8 adds the erase-and-export rights; V9 adds the sleep and mood check-in table, the fourth consent purpose and re-creates `erase_person` with the new table. Neither needs a superuser, and `StrictOwnerErasureTest` proves it on a database whose owner is an ordinary role). **The live Neon database is still on V8: V9 runs there only when the backend is redeployed, which needs the owner's separate yes.** Check that it finished without errors. The application now checks its settings **before** it migrates, so a bad secret leaves the database untouched.
 - [ ] Take a **backup before every upgrade**: from now on the database holds personal data, and an upgrade is a migration that cannot be undone by the application.
 - [ ] Verify as the application role that without a tenant context `select count(*) from users` returns `0` and that `delete from users` is refused (the smoke test in `TESTING.md` shows how).
 - [ ] Backups and a restore test. None are provided.

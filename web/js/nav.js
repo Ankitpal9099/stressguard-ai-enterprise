@@ -9,6 +9,7 @@ export const ROUTES = Object.freeze([
   Object.freeze({ id: "home", label: "Home", title: "Home" }),
   Object.freeze({ id: "devices", label: "Devices", title: "Devices and data" }),
   Object.freeze({ id: "history", label: "History", title: "History" }),
+  Object.freeze({ id: "checkin", label: "Check-in", title: "Sleep and mood check-in" }),
   Object.freeze({ id: "account", label: "Account", title: "Privacy and account" }),
 ]);
 

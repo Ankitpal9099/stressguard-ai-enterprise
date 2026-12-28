@@ -49,7 +49,7 @@ class StrictOwnerErasureTest {
 
             try (Connection app = DriverManager.getConnection(url, Database.APP, Database.APP_PASSWORD);
                  Connection admin = DriverManager.getConnection(url, Database.OWNER, Database.OWNER_PASSWORD)) {
-                for (String table : new String[] {"biometric_records", "biometric_daily_summaries", "devices", "consent_records"}) {
+                for (String table : new String[] {"biometric_records", "biometric_daily_summaries", "devices", "consent_records", "wellness_checkins"}) {
                     assertThat(Database.count(admin, "SELECT count(*) FROM " + table + " WHERE user_id = ?", leaving)).as(table + " before").isEqualTo(1);
                 }
 
@@ -68,9 +68,9 @@ class StrictOwnerErasureTest {
                         answer = rs.getString(1);
                     }
                 }
-                assertThat(answer).contains("\"biometricRecords\": 1").contains("\"consentRecords\": 1").contains("\"organisationAnonymised\": true");
+                assertThat(answer).contains("\"biometricRecords\": 1").contains("\"consentRecords\": 1").contains("\"checkins\": 1").contains("\"organisationAnonymised\": true");
 
-                for (String table : new String[] {"biometric_records", "biometric_daily_summaries", "devices", "consent_records"}) {
+                for (String table : new String[] {"biometric_records", "biometric_daily_summaries", "devices", "consent_records", "wellness_checkins"}) {
                     assertThat(Database.count(admin, "SELECT count(*) FROM " + table + " WHERE user_id = ?", leaving)).as(table + " after").isZero();
                     assertThat(Database.count(admin, "SELECT count(*) FROM " + table + " WHERE user_id = ?", staying)).as(table + " of the other person").isEqualTo(1);
                 }
@@ -97,7 +97,7 @@ class StrictOwnerErasureTest {
         }
     }
 
-    /** One person with a device, a consent, a reading and a daily summary, written the way the application would. */
+    /** One person with a device, a consent, a reading, a sleep and mood check-in and a daily summary, written the way the application would. */
     private static void seed(Connection c, UUID org, UUID user) throws SQLException {
         Database.asContext(c, Map.of("org", org.toString(), "user", user.toString()));
         update(c, "INSERT INTO organizations (id, name, slug, type) VALUES (?, 'Strict Test (personal)', ?, 'PERSONAL')", org, "strict-" + org);
@@ -108,6 +108,7 @@ class StrictOwnerErasureTest {
         update(c, "INSERT INTO consent_records (org_id, user_id, purpose, granted, policy_version) VALUES (?, ?, 'BIOMETRIC_PROCESSING', true, '1')", org, user);
         update(c, "INSERT INTO biometric_records (org_id, user_id, device_id, source, recorded_at, heart_rate_bpm, quality_score) "
                 + "VALUES (?, ?, ?, 'MEASURED', now(), 70, 0.9)", org, user, device);
+        update(c, "INSERT INTO wellness_checkins (org_id, user_id, day, sleep_hours, sleep_quality, mood) VALUES (?, ?, current_date, 7.5, 4, 3)", org, user);
         // daily summaries are written by the retention job only
         Database.asContext(c, Map.of("org", org.toString(), "user", user.toString(), "job", "RETENTION"));
         update(c, "INSERT INTO biometric_daily_summaries (org_id, user_id, day, source, sample_count, heart_rate_avg) "

@@ -56,7 +56,7 @@ public class AccountService {
 
     private static final String ABOUT = "A copy of the personal data StressGuard stores about the person who asked for it. "
             + "Names are the database's own names. Times are UTC. 'source' tells where a reading came from: MEASURED "
-            + "(a real sensor, as declared by the device type), USER_ENTERED (typed in), SIMULATED (made up for a demo). "
+            + "(a real sensor, as declared by the device type), USER_ENTERED (typed in), SIMULATED (made up for a demo). 'checkins' are the daily sleep and mood notes you typed in. "
             + "Not included: the password hash, the hashes of login sessions, and other people's data. 'accountEvents' "
             + "are the security-log entries about your own actions.";
 
@@ -180,6 +180,7 @@ public class AccountService {
         many(w, counts, "devices", "SELECT to_jsonb(t)::text FROM devices t WHERE t.user_id = ? ORDER BY t.created_at, t.id", person);
         many(w, counts, "biometricRecords", "SELECT to_jsonb(t)::text FROM biometric_records t WHERE t.user_id = ? ORDER BY t.recorded_at, t.id", person);
         many(w, counts, "dailySummaries", "SELECT to_jsonb(t)::text FROM biometric_daily_summaries t WHERE t.user_id = ? ORDER BY t.day, t.id", person);
+        many(w, counts, "checkins", "SELECT to_jsonb(t)::text FROM wellness_checkins t WHERE t.user_id = ? ORDER BY t.day, t.id", person);
         many(w, counts, "analysisResults", "SELECT to_jsonb(t)::text FROM stress_predictions t WHERE t.user_id = ? ORDER BY t.created_at, t.id", person);
         many(w, counts, "baselines", "SELECT to_jsonb(t)::text FROM user_baselines t WHERE t.user_id = ? ORDER BY t.id", person);
         many(w, counts, "recommendations", "SELECT to_jsonb(t)::text FROM wellness_recommendations t WHERE t.user_id = ? ORDER BY t.id", person);

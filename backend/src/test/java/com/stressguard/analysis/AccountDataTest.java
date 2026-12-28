@@ -25,7 +25,7 @@ class AccountDataTest extends AnalysisTestBase {
     /** The tables that hold a person's data, with the column that names the person. */
     private static final Map<String, String> PERSON_TABLES = Map.of(
             "biometric_records", "user_id", "biometric_daily_summaries", "user_id", "stress_predictions", "user_id",
-            "devices", "user_id", "consent_records", "user_id", "refresh_tokens", "user_id", "users", "id");
+            "devices", "user_id", "consent_records", "user_id", "refresh_tokens", "user_id", "users", "id", "wellness_checkins", "user_id");
 
     private long rows(String table, String column, UUID person) {
         return Database.ownerCount("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", person);
@@ -36,13 +36,18 @@ class AccountDataTest extends AnalysisTestBase {
     }
 
     /**
-     * A person with a device, two consents, twelve readings, one daily summary and one analysis result. Daily summaries
+     * A person with a device, three consents, twelve readings, one daily summary, one analysis result and one sleep and
+     * mood check-in. Daily summaries
      * are written by the retention job, so the test writes one as the database owner (the way that job would).
      */
     private Account fullPerson() {
         Account p = personWithMeasured(12);
         assertThat(analyse(p, null).status()).isEqualTo(201);
         assertThat(storedResults(p)).isEqualTo(1);
+        Api.Res consent = api.put(BASE + "/consents/WELLNESS_CHECKIN", api.map("granted", true, "policyVersion", POLICY), p.access());
+        assertThat(consent.status()).as(consent.raw()).isEqualTo(200);
+        Api.Res checkin = api.put(BASE + "/checkins/" + java.time.LocalDate.now(java.time.ZoneOffset.UTC), api.map("sleepHours", 7.5, "sleepQuality", 4, "mood", 3), p.access());
+        assertThat(checkin.status()).as(checkin.raw()).isEqualTo(201);
         assertThat(Database.ownerUpdate("INSERT INTO biometric_daily_summaries (org_id, user_id, day, source, sample_count, heart_rate_avg) "
                 + "VALUES (?, ?, current_date - 40, 'MEASURED', 5, 65)", p.orgId(), p.userId())).isEqualTo(1);
         return p;
@@ -66,6 +71,7 @@ class AccountDataTest extends AnalysisTestBase {
         assertThat(r.json().path("removed").path("biometricRecords").asLong()).isEqualTo(12);
         assertThat(r.json().path("removed").path("analysisResults").asLong()).isEqualTo(1);
         assertThat(r.json().path("removed").path("dailySummaries").asLong()).isEqualTo(1);
+        assertThat(r.json().path("removed").path("checkins").asLong()).as("the sleep and mood notes go too").isEqualTo(1);
         assertThat(r.json().path("removed").path("organisationAnonymised").asBoolean()).isTrue();
         assertThat(r.json().path("stillKept").size()).as("the answer says what is NOT removed").isGreaterThanOrEqualTo(2);
         for (var e : PERSON_TABLES.entrySet()) {
@@ -264,7 +270,11 @@ class AccountDataTest extends AnalysisTestBase {
         assertThat(doc.path("dailySummaries").size()).isEqualTo(1);
         assertThat(doc.path("analysisResults").size()).isEqualTo(1);
         assertThat(doc.path("devices").size()).isEqualTo(1);
-        assertThat(doc.path("consents").size()).isEqualTo(2);
+        assertThat(doc.path("consents").size()).isEqualTo(3);
+        assertThat(doc.path("checkins").size()).as("the sleep and mood notes are in the download").isEqualTo(1);
+        assertThat(doc.path("checkins").get(0).path("source").asString()).isEqualTo("USER_ENTERED");
+        assertThat(doc.path("checkins").get(0).path("mood").asInt()).isEqualTo(3);
+        assertThat(doc.path("about").asString()).contains("checkins");
         assertThat(doc.path("accountEvents").size()).isPositive();
         assertThat(doc.path("organisation").path("id").asString()).isEqualTo(p.orgId().toString());
         assertThat(r.raw()).as("never somebody else's data").doesNotContain(other.email()).doesNotContain(other.userId().toString());

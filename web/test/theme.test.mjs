@@ -138,6 +138,6 @@ test("the loading placeholder exists in the views, is hidden from screen readers
   assert.match(views, /export function skeleton\(\)/);
   assert.match(views, /class: "skeleton", "aria-hidden": "true"/);
   const app = read("js/app.js");
-  assert.equal((app.match(/skeleton\(\)/g) || []).length, 5, "the consent, path, overview, saved-results and analysis loading states");
+  assert.equal((app.match(/skeleton\(\)/g) || []).length, 7, "the consent, path, overview, saved-results and analysis loading states, and the two of the check-in screen");
   assert.match(read("styles.css"), /\.skeleton-line/);
 });

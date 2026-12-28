@@ -107,16 +107,21 @@ export function signalTile(sig, items, basis) {
  * The whole overview. results: saved results, oldest first (or []), items: stored summaries, newest first (or []),
  * total: how many summaries of any basis are stored. Returns the nodes for #dash-body.
  */
-export function dashView({ results, items, basis, total }) {
+export function dashView({ results, items, basis, total, note = null, choice = true }) {
   const saved = Array.isArray(results) ? results : [];
   const stored = Array.isArray(items) ? items : [];
   if (!saved.length && !stored.length) {
     return h("div", { class: "tile tile-empty" },
       h("h3", null, "Nothing to show yet"),
       h("p", { class: "hint" }, total > 0
-        ? `You have summaries stored, but none labelled ${basisInfo(basis).short}. Choose another kind of data in Analyse below, or add data on the `
-        : "Once you have stored summaries and a saved result, they are drawn here as charts. Add data on the ",
-      h("a", { href: "#/devices" }, "Devices and data"), " page."));
+        ? (choice
+          ? `You have summaries stored, but none labelled ${basisInfo(basis).short}. Choose another kind of data in Analyse below, or add data on the `
+          : `You have real summaries stored, but none labelled ${basisInfo(basis).short} (readings from your band), so there is nothing to draw. Add data on the `)
+        : (choice
+          ? "Once you have stored summaries and a saved result, they are drawn here as charts. Add data on the "
+          : "Once you have stored real summaries and a saved result, they are drawn here as charts. Connect your band on the "),
+      h("a", { href: "#/devices" }, "Devices and data"), " page."),
+      note);
   }
   const tiles = [ringTile(saved.length ? saved[saved.length - 1] : null)];
   if (saved.length >= 2) tiles.push(barsTile(saved));
@@ -124,11 +129,14 @@ export function dashView({ results, items, basis, total }) {
     ? DASH_SIGNALS.map((sig) => signalTile(sig, stored, basis))
     : [h("article", { class: "tile tile-empty tile-wide" },
       h("header", { class: "tile-head" }, h("h3", null, "Signals"), basisBadge(basis)),
-      h("p", { class: "tile-foot" }, `No ${basisInfo(basis).short} summaries are stored, so there are no signal charts. Choose another kind of data in Analyse below.`))];
+      h("p", { class: "tile-foot" }, `No ${basisInfo(basis).short} summaries are stored, so there are no signal charts. ${choice ? "Choose another kind of data in Analyse below." : "Connect your band on Devices and data."}`))];
   return h("div", null,
     h("div", { class: "dash-grid" }, tiles),
-    h("p", { class: "dash-basis" }, "The signal cards below use your ", basisBadge(basis), " summaries (the choice in Analyse). The two kinds of data are never mixed."),
-    h("div", { class: "dash-grid dash-signals" }, signals));
+    choice
+      ? h("p", { class: "dash-basis" }, "The signal cards below use your ", basisBadge(basis), " summaries (the choice in Analyse). The two kinds of data are never mixed.")
+      : h("p", { class: "dash-basis" }, "The signal cards below use your real summaries only (", basisBadge(basis), ": readings from your band)."),
+    h("div", { class: "dash-grid dash-signals" }, signals),
+    note);
 }
 
 /** The greeting above the overview, read from the clock of the device. */

@@ -84,9 +84,13 @@ const CONSENT_TEXT = {
     title: "Analyse my summaries and keep the result",
     text: "My own signal numbers (no name, no e-mail, no ids) may be sent to the analysis service, and the result is saved for me. I can delete my saved results at any time.",
   },
+  WELLNESS_CHECKIN: {
+    title: "Keep my daily sleep and mood notes",
+    text: "StressGuard may keep a short note for each day with the hours I slept, how well I slept and my mood, exactly as I type them in. Only I can read them. They are not measurements and the stress analysis does not use them. I can delete any day at any time.",
+  },
 };
 
-export const CONSENT_ORDER = ["BIOMETRIC_PROCESSING", "STRESS_ANALYSIS"];
+export const CONSENT_ORDER = ["BIOMETRIC_PROCESSING", "STRESS_ANALYSIS", "WELLNESS_CHECKIN"];
 
 /** The short name of a consent, as the page shows it. */
 export function consentTitle(purpose) {
@@ -111,14 +115,14 @@ export function consentView({ items, policy, busyPurpose, onToggle }) {
         item.renewalNeeded ? h("span", { class: "switch-text" }, h("strong", null, "The consent text changed since you answered. Please decide again.")) : null));
   });
   return h("div", null,
-    h("p", { class: "small muted" }, "Both are off until you turn them on. You can turn them off again at any moment."),
+    h("p", { class: "small muted" }, "All three are off until you turn them on. The first two are for the stress analysis, the third is only for the sleep and mood notes. You can turn each off again at any moment."),
     rows,
     h("details", { class: "more" },
       h("summary", null, `What exactly am I agreeing to? (notice version ${policy || "?"})`),
       h("p", null, "This short text is the whole privacy notice of this test copy. A full, legally reviewed privacy notice does not exist yet, and nobody has checked this service against data-protection law."),
       h("ul", null,
         h("li", null, "Turning a consent off stops new use at once. It does not delete what is already stored."),
-        h("li", null, "You can download everything stored about you, or erase your account and all your data for good, in the box \"Your account and data\" further down. Your saved results can also be deleted on their own (see \"Your saved results\")."),
+        h("li", null, "You can download everything stored about you, or erase your account and all your data for good, in the box \"Your account and data\" further down. Your saved results can also be deleted on their own (see \"Your saved results\"), and a sleep and mood note can be deleted one day at a time on the Check-in screen."),
         h("li", null, "A security log of what was done in your account (times, IP address, browser text) cannot be erased. It holds no e-mail, no name, no reading and no result. Copies that the hosting provider may keep in its own backups are outside this page."),
         h("li", null, "Each change is written to a log that cannot be edited."))));
 }
@@ -204,13 +208,14 @@ export function bandStatsView({ stats, wake, phase }) {
 
 // ------------------------------------------------------------------------------------------------ step 2: demo data
 
-export function dataView({ counts, newest, canCreate, scenario, busy, progress, message, onScenario, onCreate }) {
+export function dataView({ counts, newest, canCreate, scenario, busy, progress, message, onScenario, onCreate, backNode = null }) {
   const facts = h("dl", { class: "facts" },
     ["SIMULATED", "MEASURED", "USER_ENTERED"].map((src) => [
       h("dt", null, basisBadge(src)),
       h("dd", null, counts[src] == null ? "..." : `${counts[src]} summaries${counts[src] > 0 && newest[src] ? ", newest " + formatDateTime(newest[src]) : ""}`),
     ]));
   return h("section", { class: "demo", "aria-labelledby": "demo-h" },
+    backNode,
     h("h3", { id: "demo-h" }, "Or: made-up demo data"),
     h("p", { class: "small muted" }, "This makes up a person: 7 earlier days of resting readings and the last 15 minutes. Everything is invented here, labelled SIMULATED and stored on a demo device. It says nothing about real people."),
     h("fieldset", { class: "radios" },
@@ -235,13 +240,16 @@ function progressBar(percent) {
 
 // ------------------------------------------------------------------------------------------------ step 3: analyse
 
-export function analyseView({ counts, canRun, basis, busy, onBasis, onRun }) {
-  const choices = [
+export function analyseView({ counts, canRun, basis, busy, onBasis, onRun, showDemo = true }) {
+  const all = [
     { key: "SIMULATED", title: "Demo data", help: "Made-up readings made on this page (SIMULATED)." },
     { key: "MEASURED", title: "Real readings", help: "Readings from your own band (MEASURED) and values you typed in (USER_ENTERED). Add them on the Devices and data page." },
   ];
+  const choices = showDemo ? all : all.filter((c) => c.key !== "SIMULATED"); // made-up data is not offered while it is hidden
   return h("div", null,
-    h("p", { class: "small muted" }, "Looks at the last 15 minutes and compares them with your own usual resting state over the last 28 days. The two kinds of data are never mixed."),
+    h("p", { class: "small muted" }, showDemo
+      ? "Looks at the last 15 minutes and compares them with your own usual resting state over the last 28 days. The two kinds of data are never mixed."
+      : "Looks at the last 15 minutes and compares them with your own usual resting state over the last 28 days. Only real data is used."),
     h("fieldset", { class: "radios" },
       h("legend", null, "Which data?"),
       choices.map((c) => {
@@ -391,11 +399,11 @@ export function storedView(p) {
 }
 
 /** 200 INSUFFICIENT_DATA: no number was made and nothing was stored. */
-export function insufficientView(resp) {
+export function insufficientView(resp, demo = true) {
   const reasons = Array.isArray(resp.reasons) ? resp.reasons : [];
   return h("div", null,
     alertBox("info", "Not enough data yet. No number was made and nothing was saved.", "This is a normal answer, not an error."),
-    h("ul", null, reasons.map((r) => h("li", null, reasonText(r.code),
+    h("ul", null, reasons.map((r) => h("li", null, reasonText(r.code, demo),
       r.message ? h("details", { class: "more" }, h("summary", null, "Technical detail"), h("p", { class: "small" }, String(r.message))) : null))),
     h("p", { class: "disclaimer" }, String(resp.disclaimer || "This is a wellness indicator, not a medical measurement.")));
 }
@@ -408,9 +416,11 @@ export function emptyResult() {
 
 // ------------------------------------------------------------------------------------------------ saved results
 
-export function historyView({ page, onOpen, onDelete, onPage, deleting }) {
+export function historyView({ page, onOpen, onDelete, onPage, deleting, note = null }) {
   if (!page || page.totalItems === 0) {
-    return h("p", { class: "muted" }, "Nothing saved yet. Every analysis that produces a number is saved here for you only. You can delete them all at any time.");
+    return h("div", null,
+      h("p", { class: "muted" }, "Nothing saved yet. Every analysis that produces a number is saved here for you only. You can delete them all at any time."),
+      note);
   }
   const rows = page.items.map((p) => {
     const lv = levelInfo(p.level);
@@ -423,6 +433,7 @@ export function historyView({ page, onOpen, onDelete, onPage, deleting }) {
       h("td", { role: "cell", class: "go" }, h("button", { type: "button", class: "btn btn-quiet", onClick: () => onOpen(p), "aria-label": `View the result from ${formatDateTime(p.createdAt)}` }, "View")));
   });
   return h("div", null,
+    note,
     h("div", { class: "table-wrap" }, h("table", { class: "history", role: "table" },
       h("caption", { class: "visually-hidden" }, "Your saved results, newest first"),
       h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ["Saved", "Index", "Level", "Data", "Summaries", ""].map((t) => h("th", { scope: "col", role: "columnheader" }, t)))),
@@ -478,7 +489,7 @@ export function eraseView({ open, bandOn, onOpen, onCancel, onSubmit }) {
 
 const REMOVED_LABELS = [
   ["biometricRecords", "readings"], ["dailySummaries", "daily summaries"], ["analysisResults", "saved results"],
-  ["devices", "devices"], ["consentRecords", "consent entries"], ["sessions", "sign-in sessions"],
+  ["checkins", "sleep and mood notes"], ["devices", "devices"], ["consentRecords", "consent entries"], ["sessions", "sign-in sessions"],
 ];
 
 /** "Removed: 12 readings, 1 saved result, ..." from the counts the server sends back (only counts that are above zero). */

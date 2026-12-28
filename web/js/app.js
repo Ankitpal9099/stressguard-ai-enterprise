@@ -4,9 +4,11 @@
 import { config } from "../config.js";
 import { createApi } from "./api.js";
 import { append, clear, replace } from "./dom.js";
-import { formatBytes, formatIndex, levelInfo } from "./format.js";
+import { formatBytes, formatDay, formatIndex, levelInfo } from "./format.js";
 import { dashView, greeting } from "./dash.js";
 import { infoView } from "./info.js";
+import { backToRealView, chosenBasis, hiddenNote, isRealBasis, keepShown, pageOf, realCount, realDataView, totalShown } from "./realdata.js";
+import { addDays, checkinFormView, checkinGridView, checkinIntroView, checkinLockedView, dayAllowed, entryWords, GRID_DAYS, gridDays, isDay, localDay, readCheckin } from "./checkin.js";
 import { bellCount, bellLabel, createNotices, noticesView } from "./notices.js";
 import { describeError, reasonText } from "./messages.js";
 import { initThemeButton } from "./theme.js";
@@ -41,7 +43,10 @@ const state = {
   history: null,
   historyPage: 0,
   scenario: "above",
-  basis: "SIMULATED",
+  basis: "MEASURED", // the kind of data the analysis and the charts use; "SIMULATED" only while made-up data is switched on
+  showDemo: false, // made-up demo data is hidden until the person switches it on (memory only: a reload or a sign-out hides it again)
+  hidden: { results: 0, unchecked: 0 }, // saved results left out of the lists while made-up data is hidden
+  realResults: [], // the saved results (newest first) that may be shown while made-up data is hidden
   busy: { consent: null, data: false, analyse: false, delete: false },
   progress: null,
   dataMessage: null,
@@ -51,7 +56,16 @@ const state = {
   account: { exporting: false, exportMessage: null, eraseOpen: false },
   steps: { consent: "todo", data: "locked", analyse: "locked" }, // the same words the three chips show; the Home screen's path reads them
   dash: freshDash(), // what the overview on the Home screen draws: stored summaries of the chosen basis, saved results
+  checkin: freshCheckin(), // the daily sleep and mood notes
 };
+
+/**
+ * byDay: day -> note, for the days loaded so far (the last 28, plus older days that were looked up one by one);
+ * looked: older days that were asked for (so that "no note" is known to be true, not just not loaded).
+ */
+function freshCheckin() {
+  return { byDay: new Map(), looked: new Set(), loaded: false, error: null, day: null, checking: null, busy: false, message: null, consentMessage: null };
+}
 
 /** items: stored summaries (newest first) of `basis`; results: saved results (oldest first); null while loading. */
 function freshDash() {
@@ -105,8 +119,13 @@ async function checkServer() {
 function showSignedOut(message) {
   teardownBand();
   Object.assign(state, { user: null, consents: null, history: null, historyPage: 0, hasResult: false, progress: null, dataMessage: null, historyMessage: null });
+  Object.assign(state, { showDemo: false, basis: "MEASURED", hidden: { results: 0, unchecked: 0 }, realResults: [] }); // the next person starts with real data only
   state.dash = freshDash();
+  state.checkin = freshCheckin();
+  for (const id of ["checkin-intro", "checkin-locked", "checkin-body", "checkin-grid-body"]) replace($(id)); // the notes of the last person must not stay in the page
   replace($("dash-body"));
+  // what was stored for the last person (counts, saved results, the result card) must not stay in the page, hidden or not
+  for (const id of ["path-body", "band-body", "data-body", "analyse-body", "history-body", "result-body", "consent-body"]) replace($(id));
   $("dash-greet").textContent = ""; // the name of the last person must not stay in the page
   replace($("info-body")); // the counts of the last person must not stay in the page
   closeBell();
@@ -143,6 +162,7 @@ function setBusy(button, on, text) {
 
 async function enterApp(user) {
   state.user = user;
+  Object.assign(state, { showDemo: false, basis: "MEASURED", hidden: { results: 0, unchecked: 0 }, realResults: [] });
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   hideSplash();
@@ -154,6 +174,9 @@ async function enterApp(user) {
   state.dash = freshDash();
   renderDash();
   notices.clear(); // a visit starts with an empty list
+  state.checkin = freshCheckin();
+  state.checkin.day = localDay();
+  renderCheckin();
   renderInfo();
   replace($("consent-body"), waiting("Loading your page..."), skeleton());
   replace($("data-body"), "");
@@ -162,7 +185,7 @@ async function enterApp(user) {
   replace($("history-body"), waiting("Loading..."), skeleton());
   renderAccount();
   $("main").focus();
-  await Promise.all([loadConsents(), loadCounts(), loadHistory(0)]);
+  await Promise.all([loadConsents(), loadCounts(), loadHistory(0), loadCheckins()]);
 }
 
 // ------------------------------------------------------------------------------------------------ loading
@@ -175,6 +198,7 @@ async function loadConsents() {
     return;
   }
   renderSteps();
+  renderCheckin();
 }
 
 async function loadCounts() {
@@ -185,7 +209,8 @@ async function loadCounts() {
       state.counts[s] = pages[i].totalItems;
       state.newest[s] = pages[i].items[0] ? pages[i].items[0].recordedAt : null;
     });
-    if (!state.counts[state.basis] && ((state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0)) > 0) state.basis = "MEASURED";
+    if (!state.showDemo) state.basis = "MEASURED";
+    else if (!state.counts[state.basis] && realCount(state.counts) > 0) state.basis = "MEASURED";
   } catch (e) {
     replace($("data-body"), errorBox(e));
     return;
@@ -195,9 +220,24 @@ async function loadCounts() {
 }
 
 async function loadHistory(page) {
+  const demo = state.showDemo;
   try {
-    state.history = await api.predictions({ page, size: 5 });
-    state.historyPage = page;
+    if (demo) {
+      const got = await api.predictions({ page, size: 5 });
+      if (demo !== state.showDemo) return; // the choice changed while this was loading: the newer load draws
+      state.history = got;
+      state.historyPage = page;
+      state.hidden = { results: 0, unchecked: 0 };
+    } else {
+      // The server cannot filter by data kind, so the newest 100 are filtered here and paged here. The rest is counted, not looked at.
+      const all = await api.predictions({ page: 0, size: 100 });
+      if (demo !== state.showDemo) return;
+      const real = keepShown(all.items, false);
+      state.realResults = real;
+      state.hidden = { results: all.items.length - real.length, unchecked: Math.max(0, all.totalItems - all.items.length) };
+      state.history = pageOf(real, page, 5);
+      state.historyPage = state.history.page;
+    }
   } catch (e) {
     replace($("history-body"), errorBox(e));
     return;
@@ -208,10 +248,10 @@ async function loadHistory(page) {
 
 /** The newest stored summaries of the chosen basis, for the signal cards of the overview. */
 async function loadSeries() {
-  const basis = state.basis;
+  const basis = chosenBasis(state.basis, state.showDemo);
   try {
     const page = await api.summaries({ source: basis, size: 100 });
-    if (basis !== state.basis) return; // a newer choice is loading and will draw
+    if (basis !== chosenBasis(state.basis, state.showDemo)) return; // a newer choice is loading and will draw
     state.dash.items = page.items;
     state.dash.basis = basis;
     state.dash.errSeries = null;
@@ -223,9 +263,15 @@ async function loadSeries() {
 
 /** The newest saved results, for the ring and the bars of the overview (the API sends them newest first). */
 async function loadRecent() {
+  const demo = state.showDemo;
   try {
-    const page = await api.predictions({ page: 0, size: 10 });
-    state.dash.results = page.items.slice().reverse();
+    if (demo) {
+      const page = await api.predictions({ page: 0, size: 10 });
+      if (demo !== state.showDemo) return;
+      state.dash.results = page.items.slice().reverse();
+    } else {
+      state.dash.results = state.realResults.slice(0, 10).reverse(); // already loaded (and filtered) by loadHistory
+    }
     state.dash.errRecent = null;
   } catch (e) {
     state.dash.errRecent = errorBox(e);
@@ -234,6 +280,7 @@ async function loadRecent() {
 }
 
 function renderDash() {
+  if (!state.user) return; // a late answer after sign-out must not draw the last person's data into the page again
   const d = state.dash;
   $("dash-greet").textContent = state.user ? greeting(state.user.displayName || "") : "";
   const failed = d.errSeries || d.errRecent;
@@ -245,8 +292,10 @@ function renderDash() {
     replace($("dash-body"), waiting("Loading your overview..."), skeleton());
     return;
   }
-  const total = (state.counts.SIMULATED || 0) + (state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0);
-  replace($("dash-body"), dashView({ results: d.results, items: d.items, basis: d.basis || state.basis, total }));
+  const total = totalShown(state.counts, state.showDemo);
+  replace($("dash-body"), dashView({
+    results: d.results, items: d.items, basis: d.basis || chosenBasis(state.basis, state.showDemo), total, note: hiddenInfo(), choice: state.showDemo,
+  }));
 }
 
 // ------------------------------------------------------------------------------------------------ rendering the steps
@@ -254,7 +303,7 @@ function renderDash() {
 function consentState() {
   const items = state.consents ? state.consents.items : [];
   const on = (p) => items.some((i) => i.purpose === p && i.granted);
-  return { storing: on("BIOMETRIC_PROCESSING"), analysing: on("STRESS_ANALYSIS") };
+  return { storing: on("BIOMETRIC_PROCESSING"), analysing: on("STRESS_ANALYSIS"), checkin: on("WELLNESS_CHECKIN") };
 }
 
 function setStep(id, chipId, status) {
@@ -267,9 +316,16 @@ function setStep(id, chipId, status) {
   el.textContent = status === "done" ? "Done" : status === "locked" ? "Locked" : "To do";
 }
 
+/** The line that says what is left out while made-up data is hidden (null when nothing is, and while made-up data is shown). */
+function hiddenInfo() {
+  if (state.showDemo) return null;
+  return hiddenNote({ summaries: state.counts.SIMULATED || 0, results: state.hidden.results, unchecked: state.hidden.unchecked });
+}
+
 function renderSteps() {
+  if (!state.user) return; // a late answer after sign-out must not draw the last person's data into the page again
   const c = consentState();
-  const total = (state.counts.SIMULATED || 0) + (state.counts.MEASURED || 0) + (state.counts.USER_ENTERED || 0);
+  const total = totalShown(state.counts, state.showDemo);
 
   if (state.consents) {
     replace($("consent-body"), consentView({
@@ -279,15 +335,18 @@ function renderSteps() {
   setStep("step-consent", "consent-chip", c.storing && c.analysing ? "done" : "todo");
   if (!bandRunning()) renderBand();
 
-  replace($("data-body"), dataView({
-    counts: state.counts, newest: state.newest, canCreate: c.storing, scenario: state.scenario, busy: state.busy.data, progress: state.progress,
-    message: state.dataMessage, onScenario: (k) => { state.scenario = k; }, onCreate: createDemo,
-  }));
+  replace($("data-body"), state.showDemo
+    ? dataView({
+      counts: state.counts, newest: state.newest, canCreate: c.storing, scenario: state.scenario, busy: state.busy.data, progress: state.progress,
+      message: state.dataMessage, onScenario: (k) => { state.scenario = k; }, onCreate: createDemo,
+      backNode: backToRealView({ onHide: () => setShowDemo(false) }),
+    })
+    : realDataView({ counts: state.counts, newest: state.newest, onShowDemo: () => setShowDemo(true) }));
   setStep("step-data", "data-chip", !c.storing ? "locked" : total > 0 ? "done" : "todo");
 
   replace($("analyse-body"), analyseView({
-    counts: state.counts, canRun: c.storing && c.analysing && total > 0, basis: state.basis, busy: state.busy.analyse,
-    onBasis: (b) => { state.basis = b; loadSeries(); }, onRun: runAnalysis,
+    counts: state.counts, canRun: c.storing && c.analysing && total > 0, basis: chosenBasis(state.basis, state.showDemo), busy: state.busy.analyse,
+    onBasis: (b) => { if (!state.showDemo && b !== "MEASURED") return; state.basis = b; loadSeries(); }, onRun: runAnalysis, showDemo: state.showDemo,
   }));
   setStep("step-analyse", "analyse-chip", !(c.storing && c.analysing && total > 0) ? "locked" : state.hasResult || (state.history && state.history.totalItems > 0) ? "done" : "todo");
   renderPath(total);
@@ -303,15 +362,18 @@ function renderPath(total) {
     { no: 1, title: "Consent", status: st.consent, href: "#/account", linkText: "Privacy and account",
       text: !loaded ? "Checking..." : st.consent === "done" ? "Both consents are on." : "Turn on both consents to use the other steps." },
     { no: 2, title: "Data", status: st.data, href: "#/devices", linkText: "Devices and data",
-      text: !loaded ? "Checking what is stored..." : st.data === "locked" ? "Waits for the first consent." : total > 0 ? `${total} summaries stored.` : "Nothing stored yet. Connect your band or make demo data." },
+      text: !loaded ? "Checking what is stored..." : st.data === "locked" ? "Waits for the first consent."
+        : state.showDemo ? (total > 0 ? `${total} summaries stored.` : "Nothing stored yet. Connect your band or make demo data.")
+          : (total > 0 ? `${total} real summaries stored.` : "No real data stored yet. Connect your band on Devices and data.") },
     { no: 3, title: "Analyse", status: st.analyse, href: null, linkText: "",
       text: !loaded ? "Checking..." : st.analyse === "locked" ? "Needs both consents and some stored data." : st.analyse === "done" ? "You have a result below and in History." : "Ready: press Analyse my data below." },
   ]));
 }
 
 function renderHistory() {
+  if (!state.user) return; // a late answer after sign-out must not draw the last person's data into the page again
   replace($("history-body"), state.historyMessage || "", historyView({
-    page: state.history, deleting: state.busy.delete, onOpen: openStored, onPage: (p) => loadHistory(p), onDelete: askDelete,
+    page: state.history, deleting: state.busy.delete, onOpen: openStored, onPage: (p) => loadHistory(p), onDelete: askDelete, note: hiddenInfo(),
   }));
   renderInfo();
 }
@@ -320,11 +382,20 @@ function renderHistory() {
 
 /** The info panel: what the screen is for, and where your own data stands, read from what was loaded. */
 function renderInfo(route) {
+  if (!state.user) return; // a late answer after sign-out must not draw the last person's data into the page again
   replace($("info-body"), infoView({
     route: route || (router && router.current()) || "home",
     consents: state.consents ? consentState() : null,
-    counts: state.counts, newest: state.newest, basis: state.basis, history: state.history,
+    counts: state.counts, newest: shownNewest(), basis: chosenBasis(state.basis, state.showDemo), history: state.history, showDemo: state.showDemo,
+    checkinDays: state.checkin.loaded ? gridDays(localDay()).filter((d) => state.checkin.byDay.has(d)).length : null,
   }));
+}
+
+/** The newest stored summary of each kind that may be shown: made-up data is left out while it is hidden. */
+function shownNewest() {
+  if (state.showDemo) return state.newest;
+  const { SIMULATED, ...real } = state.newest;
+  return real;
 }
 
 /** One real event for the notification list. Nothing is listed while nobody is signed in. */
@@ -490,24 +561,29 @@ function teardownBand() {
 
 // ------------------------------------------------------------------------------------------------ actions
 
+/** `input` is the switch on the Privacy and account screen, or null when the consent is changed from another button. Resolves to true when it was saved. */
 async function changeConsent(purpose, granted, input) {
   state.busy.consent = purpose;
-  input.disabled = true;
+  if (input) input.disabled = true;
   try {
     await api.setConsent(purpose, granted, state.consents.currentPolicyVersion);
   } catch (e) {
-    input.checked = !granted;
+    if (input) input.checked = !granted;
     state.busy.consent = null;
     note("bad", "A consent could not be saved", describeError(e).title);
     if (e && e.code === "POLICY_VERSION_MISMATCH") await loadConsents();
     replace($("consent-body"), errorBox(e), $("consent-body").firstChild);
-    return;
+    state.checkin.consentMessage = errorBox(e);
+    renderCheckin();
+    return false;
   }
   state.busy.consent = null;
+  state.checkin.consentMessage = null;
   note("ok", granted ? "Consent turned on" : "Consent turned off", consentTitle(purpose));
   await loadConsents();
-  const again = $("consent-" + purpose.toLowerCase());
+  const again = input ? $("consent-" + purpose.toLowerCase()) : null;
   if (again) again.focus();
+  return true;
 }
 
 async function ensureDemoDevice() {
@@ -517,6 +593,7 @@ async function ensureDemoDevice() {
 }
 
 async function createDemo() {
+  if (!state.showDemo || state.busy.data) return; // made-up data can only be made while it is switched on
   state.busy.data = true;
   state.progress = { percent: 2 };
   state.dataMessage = null;
@@ -540,7 +617,7 @@ async function createDemo() {
       duplicates ? `${duplicates} were already stored from earlier today and were left as they were.` : "They are labelled SIMULATED and stored on a demo device.", { role: "status" });
     const c = consentState();
     state.dataMessage = [made, c.storing && c.analysing ? analyseNextLink() : null]; // the analysis is on the Home screen
-    state.basis = "SIMULATED";
+    if (state.showDemo) state.basis = "SIMULATED"; // made-up data may have been switched off while it was being made
     note("ok", `Added ${accepted} made-up summaries`, "They are labelled SIMULATED and kept on a demo device.");
   } catch (e) {
     state.dataMessage = errorBox(e, { clockHint: CLOCK_HINT });
@@ -567,16 +644,22 @@ async function runAnalysis() {
   $("result-card").setAttribute("aria-busy", "true");
   replace($("result-body"), waiting("Analysing your data...", "The first request after a pause can take up to 30 seconds while the servers wake up."), skeleton());
   try {
-    const resp = await api.analyse(state.basis);
+    const resp = await api.analyse(chosenBasis(state.basis, state.showDemo));
     state.busy.analyse = false;
-    if (resp.status === "OK" && resp.prediction) {
+    if (resp.status === "OK" && resp.prediction && !state.showDemo && !isRealBasis(resp.prediction.dataBasis)) {
+      // made-up data was switched off while this ran: the result is saved, but it is not drawn while made-up data is hidden
+      state.hasResult = false;
+      showResult(emptyResult());
+      note("info", "A result from demo data was saved", "It stays hidden while only real data is shown.");
+      await loadHistory(0);
+    } else if (resp.status === "OK" && resp.prediction) {
       state.hasResult = true;
       showResult(resultView(resp));
       note("ok", "Analysis saved", `Index ${formatIndex(resp.prediction.stressIndex)}, level ${levelInfo(resp.prediction.level).label}.`);
       await loadHistory(0);
     } else {
-      showResult(insufficientView(resp));
-      const first = Array.isArray(resp.reasons) && resp.reasons[0] ? reasonText(resp.reasons[0].code) : "";
+      showResult(insufficientView(resp, state.showDemo));
+      const first = Array.isArray(resp.reasons) && resp.reasons[0] ? reasonText(resp.reasons[0].code, state.showDemo) : "";
       note("info", "Not enough data for an analysis", first);
     }
   } catch (e) {
@@ -588,24 +671,66 @@ async function runAnalysis() {
   renderSteps();
 }
 
+/** Switches made-up demo data on or off. Off is the default; it only changes what the page shows, nothing is deleted or stored. */
+function setShowDemo(on) {
+  if (state.showDemo === on) return;
+  state.showDemo = on;
+  state.dataMessage = null;
+  if (on) {
+    state.basis = realCount(state.counts) === 0 && (state.counts.SIMULATED || 0) > 0 ? "SIMULATED" : "MEASURED";
+    note("info", "Made-up demo data is shown", "It is labelled SIMULATED and is never mixed with your real data.");
+  } else {
+    state.basis = "MEASURED";
+    state.hasResult = false; // a result that was made from demo data must not stay on the Home screen
+    replace($("result-body"), emptyResult());
+    note("info", "Real data only", "Made-up demo data is hidden again. It is not deleted.");
+  }
+  state.dash.items = null; // the Home overview shows "loading" until the new data is there
+  state.dash.results = null;
+  renderSteps();
+  loadSeries();
+  loadHistory(0);
+  const next = $(on ? "hide-demo" : "show-demo");
+  if (next) next.focus();
+}
+
 function openStored(p) {
   router.go("home"); // the result card is on the Home screen
   showResult(storedView(p));
 }
 
-function askDelete() {
-  const dlg = $("confirm");
+/** The one question dialog of the page. Resolves to true when the person pressed the red button, false for anything else (also Escape). */
+function askConfirm({ title, text, keep, ok }) {
+  return new Promise((resolve) => {
+    const dlg = $("confirm");
+    $("confirm-h").textContent = title;
+    $("confirm-text").textContent = text;
+    $("confirm-cancel").textContent = keep;
+    $("confirm-ok").textContent = ok;
+    const onClose = () => {
+      dlg.removeEventListener("close", onClose);
+      resolve(dlg.returnValue === "ok");
+    };
+    dlg.returnValue = "";
+    dlg.addEventListener("close", onClose);
+    dlg.showModal();
+    $("confirm-cancel").focus();
+  });
+}
+
+async function askDelete() {
   const total = state.history ? state.history.totalItems : 0;
-  $("confirm-text").textContent = `This permanently deletes ${total} saved result${total === 1 ? "" : "s"}. It cannot be undone. Your demo summaries and your consents are not touched.`;
-  const onClose = async () => {
-    dlg.removeEventListener("close", onClose);
-    if (dlg.returnValue === "ok") await doDelete();
-    else $("delete-all") && $("delete-all").focus();
-  };
-  dlg.returnValue = "";
-  dlg.addEventListener("close", onClose);
-  dlg.showModal();
-  $("confirm-cancel").focus();
+  const notShown = state.showDemo ? 0 : state.hidden.results + state.hidden.unchecked; // the delete takes every saved result, also the ones that are not listed
+  const count = notShown > 0
+    ? `all your saved results: ${total} shown here and ${notShown} more that are not shown (made from demo data, or older than the newest 100)`
+    : `${total} saved result${total === 1 ? "" : "s"}`;
+  const yes = await askConfirm({
+    title: "Delete all your saved results?",
+    text: `This permanently deletes ${count}. It cannot be undone. Your stored summaries and your consents are not touched.`,
+    keep: "Keep them", ok: "Delete them",
+  });
+  if (yes) await doDelete();
+  else $("delete-all") && $("delete-all").focus();
 }
 
 async function doDelete() {
@@ -625,6 +750,159 @@ async function doDelete() {
   await loadHistory(0);
   state.historyMessage = null;
   renderSteps();
+}
+
+// ------------------------------------------------------------------------------------------------ sleep and mood check-in
+
+/** The notes of the last 28 days. Reading needs no consent, so this works while saving is switched off. */
+async function loadCheckins() {
+  const today = localDay();
+  try {
+    const page = await api.checkins({ from: addDays(today, -(GRID_DAYS - 1)), to: today, size: 100 });
+    for (const e of page.items) state.checkin.byDay.set(e.day, e);
+    state.checkin.loaded = true;
+    state.checkin.error = null;
+  } catch (e) {
+    state.checkin.error = e;
+  }
+  renderCheckin();
+  renderInfo();
+}
+
+/** The note of a day, or null. For a day older than the grid it is only known after that day was looked up. */
+function noteOf(day) {
+  return state.checkin.byDay.get(day) || null;
+}
+
+function renderCheckin() {
+  if (!state.user) return; // a late answer after sign-out must not draw the last person's data into the page again
+  const c = state.checkin;
+  const today = localDay();
+  replace($("checkin-intro"), checkinIntroView());
+  if (c.error) {
+    replace($("checkin-locked"));
+    replace($("checkin-body"), errorBox(c.error));
+    replace($("checkin-grid-body"), errorBox(c.error));
+    return;
+  }
+  if (!state.consents || !c.loaded) {
+    replace($("checkin-locked"));
+    replace($("checkin-body"), waiting("Loading your notes..."), skeleton());
+    replace($("checkin-grid-body"), waiting("Loading your notes..."), skeleton());
+    return;
+  }
+  const can = consentState().checkin;
+  const day = c.day && isDay(c.day) ? c.day : today;
+  replace($("checkin-locked"), can ? "" : checkinLockedView({ busy: state.busy.consent === "WELLNESS_CHECKIN", message: c.consentMessage, onTurnOn: turnOnCheckin }));
+  replace($("checkin-body"), c.checking
+    ? waiting("Looking for a note on this day...")
+    : checkinFormView({ day, today, entry: noteOf(day), canSave: can, busy: c.busy, message: c.message, onDayChange: pickDay, onSave: saveCheckin, onDelete: askDeleteDay }));
+  replace($("checkin-grid-body"), checkinGridView({ today, byDay: c.byDay, selected: day, onPick: pickDay }));
+}
+
+async function turnOnCheckin() {
+  const ok = await changeConsent("WELLNESS_CHECKIN", true, null);
+  if (ok && $("checkin-hours")) $("checkin-hours").focus();
+}
+
+/** A day was chosen, in the date field or in the grid. An older day is looked up first. */
+async function pickDay(day) {
+  const c = state.checkin;
+  const today = localDay();
+  c.message = null;
+  if (!dayAllowed(day, today)) {
+    c.message = alertBox("bad", "That day cannot be used", "Choose a day from the last 366 days, up to today.", { role: "alert" });
+    renderCheckin();
+    return;
+  }
+  c.day = day;
+  const oldest = addDays(today, -(GRID_DAYS - 1));
+  if (day < oldest && !c.looked.has(day)) {
+    c.checking = day;
+    renderCheckin();
+    try {
+      const page = await api.checkins({ from: day, to: day, size: 1 });
+      if (page.items[0]) c.byDay.set(day, page.items[0]);
+      c.looked.add(day);
+    } catch (e) {
+      if (c.day === day) c.message = errorBox(e);
+    }
+    c.checking = null;
+    if (c.day !== day) return; // another day was chosen in the meantime; its own call draws the screen
+  }
+  renderCheckin();
+  const field = $("checkin-day");
+  if (field) field.focus();
+}
+
+async function saveCheckin(event) {
+  event.preventDefault();
+  const c = state.checkin;
+  if (c.busy || c.checking) return;
+  const msg = $("checkin-msg");
+  if (!consentState().checkin || !$("checkin-save")) {
+    // The form is greyed out and has no save button while the consent is off. A submit that was forced by hand (or by a script)
+    // changes nothing and says so; it must not start a save that has no button to show it.
+    replace(msg, alertBox("bad", "Saving is switched off", "This screen needs its own consent. Turn it on above, then try again."));
+    return;
+  }
+  const day = c.day || localDay();
+  const read = readCheckin({ hours: $("checkin-hours").value, quality: $("checkin-quality").value, mood: $("checkin-mood").value });
+  for (const id of ["checkin-hours", "checkin-quality", "checkin-mood"]) $(id).removeAttribute("aria-invalid");
+  if (!read.ok) {
+    $("checkin-" + read.field).setAttribute("aria-invalid", "true");
+    replace(msg, alertBox("bad", "Nothing was saved", read.message));
+    $("checkin-" + read.field).focus();
+    return;
+  }
+  replace(msg);
+  c.busy = true;
+  setBusy($("checkin-save"), true, "Saving...");
+  try {
+    const { checkin, created } = await api.saveCheckin(day, read.request);
+    c.byDay.set(day, checkin);
+    c.message = alertBox("ok", created ? "Day saved" : "Day replaced", `${formatDay(day)}: ${entryWords(checkin)}`, { role: "status" });
+    note("ok", created ? "Sleep and mood note saved" : "Sleep and mood note replaced", `${formatDay(day)}: ${entryWords(checkin)}`);
+  } catch (e) {
+    c.message = errorBox(e);
+    note("bad", "A sleep and mood note could not be saved", describeError(e).title);
+    if (e && e.code === "CONSENT_REQUIRED") await loadConsents(); // the consent was turned off elsewhere: the screen must say so
+  }
+  c.busy = false;
+  renderCheckin();
+  renderInfo();
+  if ($("checkin-save")) $("checkin-save").focus();
+}
+
+async function askDeleteDay() {
+  const c = state.checkin;
+  const day = c.day;
+  if (!day || !noteOf(day) || c.busy) return;
+  const yes = await askConfirm({
+    title: "Delete this day?",
+    text: `This permanently deletes your note for ${formatDay(day)}. It cannot be undone. Your other days and your consents are not touched.`,
+    keep: "Keep it", ok: "Delete this day",
+  });
+  if (!yes) {
+    if ($("checkin-delete")) $("checkin-delete").focus();
+    return;
+  }
+  c.busy = true;
+  renderCheckin();
+  try {
+    await api.deleteCheckin(day);
+    c.byDay.delete(day);
+    c.message = alertBox("ok", "Day deleted", formatDay(day) + ".", { role: "status" });
+    note("ok", "Sleep and mood note deleted", formatDay(day));
+  } catch (e) {
+    c.message = errorBox(e);
+    note("bad", "A sleep and mood note could not be deleted", describeError(e).title);
+    if (e && e.status === 404) c.byDay.delete(day); // it is gone already: the screen must not keep showing it
+  }
+  c.busy = false;
+  renderCheckin();
+  renderInfo();
+  if ($("checkin-day")) $("checkin-day").focus();
 }
 
 // ------------------------------------------------------------------------------------------------ your account and data

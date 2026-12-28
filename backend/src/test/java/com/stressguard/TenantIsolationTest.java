@@ -102,7 +102,7 @@ class TenantIsolationTest extends TwoCompanyTest {
         UUID devB = betaDevice();
         String a = adminA.access();
 
-        for (String path : new String[] {"/devices?size=100", "/consents", "/biometrics?size=100", "/biometrics/daily?size=100", "/predictions?size=100",
+        for (String path : new String[] {"/devices?size=100", "/consents", "/biometrics?size=100", "/biometrics/daily?size=100", "/predictions?size=100", "/checkins?size=100",
                 "/biometrics?deviceId=" + devB, "/devices?type=BLE_HEART_RATE_BAND"}) {
             Api.Res r = api.get(BASE + path, a);
             assertThat(r.status()).as(path).isEqualTo(200);
@@ -313,7 +313,10 @@ class TenantIsolationTest extends TwoCompanyTest {
                 // that the download holds nobody else's data and that the erasure function refuses any person but the caller
                 "GET /api/v1/me/export", "POST /api/v1/me/erasure",
                 // the analysis: AnalysisIsolationTest (another company, a colleague, an administrator, a smuggled person id)
-                "POST /api/v1/analyses", "GET /api/v1/predictions", "DELETE /api/v1/predictions"));
+                "POST /api/v1/analyses", "GET /api/v1/predictions", "DELETE /api/v1/predictions",
+                // the daily sleep and mood note: own rows only (row-level security on user and organisation); CheckinApiTest proves it
+                // for a colleague, an administrator and another company, and DatabaseSecurityTest for the table itself
+                "GET /api/v1/checkins", "PUT /api/v1/checkins/{day}", "DELETE /api/v1/checkins/{day}"));
 
         assertThat(real).as("endpoints that exist but have no isolation probe: add one before shipping them")
                 .isEqualTo(covered);

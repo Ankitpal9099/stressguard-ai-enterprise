@@ -40,7 +40,7 @@ test("analysis failures say that nothing was stored, and never repeat the engine
     assert.match(d.text, /Nothing was stored/);
     assert.doesNotMatch(d.text + d.title, /ENGINE SAID/);
   }
-  assert.match(describeError(new ApiError({ status: 403, code: "CONSENT_REQUIRED" })).text, /both consents/);
+  assert.match(describeError(new ApiError({ status: 403, code: "CONSENT_REQUIRED" })).text, /consent that this needs/);
 });
 
 test("an unknown 5xx is a generic server problem; an unknown 4xx shows the server's own short text", () => {

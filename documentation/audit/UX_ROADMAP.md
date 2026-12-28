@@ -92,7 +92,7 @@ Settle UX-D1 to UX-D6. Turn the colour script from `UX_AUDIT.md` section 3 into 
 | Item from the prompt | Waits for |
 |---|---|
 | Camera scanner, scan screen, camera status, camera in onboarding | Roadmap X5 (camera pulse prototype), a header change (`camera=(self)`), a consent purpose, tests |
-| Smartwatch control centre, sleep, activity, recovery cards | Roadmap X4 (Health Connect, native app) and X3 (data model v2) |
+| Smartwatch control centre, sleep, activity, recovery cards | Roadmap X4 (Health Connect, native app) and X3 (data model v2). Update 2026-12-28: typed-in sleep and mood notes exist in a local build (screen "Check-in", `USER_ENTERED`, no score); they do not replace the measured sleep and recovery cards named here |
 | Real list of nearby Bluetooth devices, signal strength | A native app (X2) |
 | AI chat, assistant orb that answers, streaming answers, chat history, voice input | Roadmap X9 (assistant design choice and its privacy decision); microphone header and a privacy decision for voice |
 | Push notifications, notification settings (the in-page list of this visit's events exists, see above) | A native or push setup and a consent purpose |

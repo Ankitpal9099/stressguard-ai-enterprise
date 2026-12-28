@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>StressGuard - a wellness indicator (test copy)</title>
-  <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy: made-up demo data or your own heart-rate band. Not a medical device.">
+  <meta name="description" content="See how far your body signals are from your own usual resting state. A test copy: it shows real data from your own heart-rate band by default. Not a medical device.">
   <meta name="color-scheme" content="dark light">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#0b0f17">
@@ -35,6 +35,9 @@
       <li><a class="nav-link" id="nav-history" href="#/history">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4M12 8v4.5l3 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="nav-label">History</span></a></li>
+      <li><a class="nav-link" id="nav-checkin" href="#/checkin">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-label">Check-in</span></a></li>
       <li><a class="nav-link" id="nav-account" href="#/account">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 20c.8-3.6 3.8-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span class="nav-label">Account</span></a></li>
@@ -98,7 +101,7 @@
         <h1 id="intro-h">See how far your body is from its own usual calm.</h1>
         <p class="lead">StressGuard compares a few body signals (heart rate, heart-rate variability, breathing, skin temperature and skin conductance) with <strong>your own</strong> resting normal, and shows you why a number came out the way it did.</p>
         <ol class="how">
-          <li><strong>You decide.</strong> Two separate consents, both off until you switch them on. You can withdraw them any time.</li>
+          <li><strong>You decide.</strong> Three separate consents, all off until you switch them on. You can withdraw them any time.</li>
           <li><strong>Only numbers travel.</strong> The analysis service gets signal values only: no name, no e-mail, no ids.</li>
           <li><strong>It explains itself.</strong> Every result lists each signal, your usual value and what it added.</li>
         </ol>
@@ -106,7 +109,7 @@
           <h2>What you should know first</h2>
           <ul>
             <li>The calculation is a <strong>fixed formula, not a trained model</strong>. Nobody has measured how accurate it is for real people.</li>
-            <li>You can try the whole path with <strong>made-up demo data</strong> made in this page, or connect <strong>your own Bluetooth heart-rate band</strong> (Chrome on Android or a computer) and store your real heart rate. You can erase your account and all your readings yourself at any time. A security log of what was done in your account stays (it holds no e-mail, name or reading).</li>
+            <li>The page shows <strong>real data only</strong>: connect <strong>your own Bluetooth heart-rate band</strong> (Chrome on Android or a computer) and store your real heart rate. To try the page without a band you can switch on <strong>made-up demo data</strong> yourself on the Devices and data screen; it stays hidden until you do. You can erase your account and all your readings yourself at any time. A security log of what was done in your account stays (it holds no e-mail, name or reading).</li>
             <li>Your data is private to you. An administrator, a manager or the operators cannot read it through the application.</li>
           </ul>
         </div>
@@ -158,7 +161,7 @@
       </section>
     </div>
 
-    <!-- ===================================================================== signed in: four screens, one shown at a time (js/nav.js) -->
+    <!-- ===================================================================== signed in: five screens, one shown at a time (js/nav.js) -->
     <div id="signed-in" class="app" hidden>
 
       <section class="panel" id="panel-home" aria-labelledby="home-h" hidden>
@@ -189,7 +192,7 @@
 
       <section class="panel panel-narrow" id="panel-devices" aria-labelledby="devices-h" hidden>
         <h1 id="devices-h" tabindex="-1">Devices and data</h1>
-        <p class="panel-intro">Where your numbers come from: your own Bluetooth heart-rate band, or made-up demo data.</p>
+        <p class="panel-intro">Where your numbers come from: your own Bluetooth heart-rate band. Made-up demo data stays hidden unless you switch it on.</p>
         <section class="step card" id="step-data" aria-labelledby="data-h">
           <header class="step-head"><h2 id="data-h">Your data</h2><span class="chip" id="data-chip"></span></header>
           <div class="step-body" id="band-body"></div>
@@ -204,6 +207,23 @@
           <h2 id="history-h">Your saved results</h2>
           <div id="history-body"></div>
         </section>
+      </section>
+
+      <section class="panel" id="panel-checkin" aria-labelledby="checkin-page-h" hidden>
+        <h1 id="checkin-page-h" tabindex="-1">Sleep and mood check-in</h1>
+        <p class="panel-intro">A short note for each day, typed in by you.</p>
+        <div class="panel-grid">
+          <section class="card" id="checkin-card" aria-labelledby="checkin-h">
+            <h2 id="checkin-h">Note a day</h2>
+            <div id="checkin-intro"></div>
+            <div id="checkin-locked"></div>
+            <div id="checkin-body"></div>
+          </section>
+          <section class="card" id="checkin-grid-card" aria-labelledby="checkin-grid-h">
+            <h2 id="checkin-grid-h">The last 28 days</h2>
+            <div id="checkin-grid-body"></div>
+          </section>
+        </div>
       </section>
 
       <section class="panel panel-narrow" id="panel-account" aria-labelledby="account-page-h" hidden>
@@ -235,6 +255,7 @@
       <h2 class="foot-h">What this screen does not do</h2>
       <ul>
         <li>It reads one kind of wearable only: a Bluetooth heart-rate band (heart rate and beat gaps). Breathing, skin temperature and skin conductance cannot be read, and no watch or other device is connected.</li>
+        <li>The sleep and mood notes are typed in by you. Nothing measures sleep or mood, and the notes do not change the stress number.</li>
         <li>It can download everything stored about you and erase your account. It cannot erase the security log (it holds no e-mail, name or reading) or copies in the hosting provider's own backups.</li>
         <li>It cannot send e-mail, reset a password or sign you in with a second factor.</li>
         <li>The calculation is a fixed formula. Its accuracy on people has not been measured and it has not been clinically validated.</li>

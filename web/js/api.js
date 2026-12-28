@@ -201,6 +201,15 @@ export function createApi({ apiBase, healthUrl, fetchImpl, storage, timeoutMs = 
     predictions: (params) => authed("GET", "/predictions", { params }),
     deletePredictions: () => authed("DELETE", "/predictions"),
 
+    /** The daily sleep and mood notes the person typed in (newest day first). */
+    checkins: (params) => authed("GET", "/checkins", { params }),
+    /** Saves one day. A day that already has a note is replaced as a whole. Resolves to { checkin, created }. */
+    async saveCheckin(day, body) {
+      const res = await authedFull("PUT", `/checkins/${encodeURIComponent(day)}`, { body });
+      return { checkin: res.data, created: res.status === 201 };
+    },
+    deleteCheckin: (day) => authed("DELETE", `/checkins/${encodeURIComponent(day)}`),
+
     /** Everything stored about the signed-in person, as one JSON file. Resolves to { blob, filename }. */
     async exportData() {
       const res = await authedFull("GET", "/me/export", { asBlob: true, timeout: 120000 });

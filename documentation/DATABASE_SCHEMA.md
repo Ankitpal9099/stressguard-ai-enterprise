@@ -11,6 +11,8 @@ PostgreSQL 16. The schema is owned by Flyway migrations in `backend/src/main/res
 | `V5__wellness_row_level_security.sql` | per-person row-level security, the retention-job exception, privileges |
 | `V6__wellness_permissions.sql` | four permissions for a person's own consent, devices and summaries |
 | `V7__ai_engine_connection.sql` | the third consent purpose `STRESS_ANALYSIS`, three permissions (`ANALYSIS_RUN_OWN`, `PREDICTION_READ_OWN`, `PREDICTION_DELETE_OWN`) for the five roles that are people, the model card of the engine as one row of `model_versions`, and `INSERT`, `DELETE` on `stress_predictions` for the application role (no `UPDATE`) |
+| `V8__account_erasure.sql` | the function `erase_person(uuid)` (see below), the narrow `DELETE` policies it needs and the flag `app.erasing` |
+| `V9__wellness_checkins.sql` | the fourth consent purpose `WELLNESS_CHECKIN`, three permissions (`CHECKIN_WRITE_OWN`, `CHECKIN_READ_OWN`, `CHECKIN_DELETE_OWN`) for the five roles that are people (never the Super Admin), the table `wellness_checkins` (a person's own daily sleep and mood notes, typed in), its row-level security and privileges, and `erase_person` re-created with that table in it |
 
 **All 16 tables of the specification exist** (section 12 of the master prompt). `MigrationTest` checks this by name against an empty database. Three more tables exist besides them: `role_permissions` (the link table between roles and permissions), `refresh_tokens` and `one_time_tokens` (sign-in), and the Phase 5 helper `biometric_daily_summaries`.
 
@@ -185,6 +187,7 @@ All primary keys are `uuid` (the audit log and the consent log use a `bigint` id
 | `biometric_records` | One row = one **summary** of one window (`recorded_at` is the start, `window_seconds` 1 to 3600, normally 60). Every measure may be empty, because devices differ: heart rate, HRV (RMSSD), respiration rate, skin temperature, EDA, steps; plus `quality_score` and `received_at`. `source` says where it came from (see below) |
 | `biometric_daily_summaries` | What remains of a day after the raw rows expired: one row per person, UTC day and source (`sample_count`, averages, heart-rate min and max, steps total). Never mixes sources. Written and expired only by the retention job |
 | `stress_predictions` | `stress_index` 0 to 100 (a **wellness indicator, not a medical measurement**), `level` LOW / MODERATE / HIGH, `confidence`, `data_basis` MEASURED / USER_ENTERED / SIMULATED / MIXED, `model_version_id`, `explanation` jsonb. Written since V7 by the analysis, one row per analysis that produced a number (never for `INSUFFICIENT_DATA`); a row is never edited. The person lists and deletes their own |
+| `wellness_checkins` (V9, not one of the 16 specified tables) | One row per person and day (`UNIQUE (user_id, day)`): `sleep_hours` 0 to 24, `sleep_quality` 1 to 5, `mood` 1 to 5, all three optional but **at least one must be set** (CHECK). `source` is `USER_ENTERED` and a CHECK allows nothing else: the person typed these in, nothing measured them, and the stress analysis never reads them. `version`, `created_at`, `updated_at`. Written by the check-in endpoints |
 | `user_baselines` | one row per person and metric (mean, standard deviation, sample count, window). Empty: nothing writes it yet |
 | `wellness_recommendations` | `category` (BREATHING, BREAK, MOVEMENT, SLEEP, HYDRATION, SOCIAL, OTHER), `title`, `body`, `origin` RULE_BASED / MODEL / MANUAL, optional link to the prediction it is based on, `status`. Empty until Phase 6 |
 | `notifications` | `type`, `title`, `body`, `channel` IN_APP / EMAIL / PUSH, `status` UNREAD / READ / DISMISSED. The text must never contain a biometric value (a rule for the code that will write it; the database does not check it). Empty until Phase 6 |
@@ -251,7 +254,7 @@ If nothing is set, every policy fails and a query returns **no rows**.
 | `users` | own organisation; plus login lookup of exactly one e-mail (read-only). **No platform access.** |
 | `refresh_tokens`, `one_time_tokens` | own organisation; plus lookup of exactly one hash (read-only) |
 | `audit_logs` | read own organisation; platform reads all; insert only with `org_id` null, own, or platform |
-| `devices`, `consent_records` (read, insert), `stress_predictions`, `user_baselines`, `wellness_recommendations`, `notifications` | **`org_id = app_org() AND user_id = app_user()`**. Nobody else: not the Org Admin, not HR, not the Super Admin, not the platform scope |
+| `devices`, `consent_records` (read, insert), `stress_predictions`, `wellness_checkins`, `user_baselines`, `wellness_recommendations`, `notifications` | **`org_id = app_org() AND user_id = app_user()`**. Nobody else: not the Org Admin, not HR, not the Super Admin, not the platform scope |
 | `reports` | `requested_by = app_user()` |
 | `biometric_records` | the person reads and inserts their own; the retention job reads and deletes (nothing else) |
 | `biometric_daily_summaries` | the person reads their own; the retention job reads, inserts and deletes |
@@ -275,13 +278,14 @@ Least privilege, granted in `V2` and `V5`:
 | `biometric_records` | SELECT, INSERT, DELETE; **no UPDATE** - a record is never edited. The DELETE only works for the retention job (policy) |
 | `biometric_daily_summaries` | SELECT, INSERT, DELETE; no UPDATE. Only the retention job can insert or delete (policy) |
 | `stress_predictions` | SELECT, INSERT, DELETE; **no UPDATE** - a result is what was said at that moment. Both policies need `user_id = app_user()`, so the person can insert and delete only their own |
+| `wellness_checkins` | SELECT, INSERT, DELETE; UPDATE **only** of `sleep_hours`, `sleep_quality`, `mood`, `version`, `updated_at` - never `user_id`, `org_id`, `day`, `source`, `id` or `created_at`. Every policy needs `org_id = app_org() AND user_id = app_user()` (USING and WITH CHECK) |
 | `user_baselines`, `wellness_recommendations`, `notifications`, `reports` | SELECT only, until the phase that writes them |
 
 Consequences, all covered by tests: the application cannot delete people, devices or organisations **directly**, cannot change an `org_id` or an e-mail address, cannot edit or erase audit history, cannot edit a measurement, and cannot rewrite what a person consented to.
 
 ### The one controlled exception: `erase_person(uuid)` (V8)
 
-The application role has `EXECUTE` on one function and still no `DELETE` right on `users`, `devices` or `consent_records`. The function belongs to the migration owner (`SECURITY DEFINER`, fixed `search_path`) and:
+The application role has `EXECUTE` on one function and still no `DELETE` right on `users`, `devices` or `consent_records`. The function belongs to the migration owner (`SECURITY DEFINER`, fixed `search_path`). V9 re-creates it with one more table, `wellness_checkins` (deleted after the daily summaries and before the devices, counted as `checkins`); `StrictOwnerErasureTest` seeds a check-in and expects it to be counted and gone. It:
 
 1. raises `42501` unless the given person IS `app_user()` (the person the connection wrapper wrote from the signed-in token, never from request data) and `app_org()` is set;
 2. locks the person's row; raises `SG404` if it is not there; raises `SG409 PLATFORM_OPERATOR` for the Super Admin and `SG409 LAST_ADMIN` for the only active Org Admin of a company with other people;

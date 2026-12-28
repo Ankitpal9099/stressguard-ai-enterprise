@@ -36,7 +36,7 @@ test("the page has a language, a title, a viewport, one skip link, one main area
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.equal((html.match(/class="skip"/g) || []).length, 1);
   assert.equal((html.match(/<main\b/g) || []).length, 1);
-  assert.equal((html.match(/<h1\b/g) || []).length, 5, "one h1 for the signed-out view and one for each of the four signed-in screens; only one is shown at a time");
+  assert.equal((html.match(/<h1\b/g) || []).length, 6, "one h1 for the signed-out view and one for each of the five signed-in screens; only one is shown at a time");
   const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
   for (let i = 1; i < levels.length; i += 1) assert.ok(levels[i] - levels[i - 1] <= 1, "heading levels jump at " + i);
 });

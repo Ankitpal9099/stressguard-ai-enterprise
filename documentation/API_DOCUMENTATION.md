@@ -7,7 +7,7 @@ Base path: `/api/v1`. All bodies are JSON. The machine-readable description (Ope
 
 Both are public in this phase (see the limits in `SECURITY.md`).
 
-This API has **47 endpoints** (32 from Phase 3, 10 from Phase 5, 3 for the analysis, 2 for the person's own data rights). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
+This API has **50 endpoints** (32 from Phase 3, 10 from Phase 5, 3 for the analysis, 2 for the person's own data rights, 3 for the daily sleep and mood check-in). Three tests keep this document honest: `TenantIsolationTest` lists the endpoints of the running application and fails if one is missing from the isolation checks; `RbacTest` fails if one is missing from the role matrix; `ApiContractTest` fails if an endpoint is missing from the OpenAPI description, or described but not real. The one exception is `POST /auth/change-password`: its answer depends on the password in the body, so it has its own tests in `AuthFlowTest` instead.
 
 ## Authentication
 
@@ -165,13 +165,37 @@ The error text never contains anything the engine said. The answer for the same 
 - `GET /predictions?from=&to=&page=&size=` - your stored results, newest first (`from` inclusive, `to` exclusive, on the start of the analysed window). Each item: `id`, `windowStart`, `windowEnd`, `stressIndex`, `level`, `confidence`, `dataBasis`, `inputRecordCount`, `model` (name, version, `clinicallyValidated`), `explanation`, `createdAt`.
 - `DELETE /predictions` - deletes **all** your stored results and answers `{ "deleted": n }` (audited by count only). Withdrawing `STRESS_ANALYSIS` consent does not delete them; this does.
 
+## Daily sleep and mood check-in (typed in by the person)
+
+One short note per person per day: how long they slept, how well, and their mood. **These are values the person typed in** (`source` is always `USER_ENTERED`). They are not measured by anything, they are not a diagnosis and **the stress analysis does not use them**. The three calls work on the **signed-in person only**: there is no person or organisation field in any request, and a smuggled `userId`, `orgId`, `source` or `version` in a body is ignored. Every role except the platform operator (`SUPER_ADMIN`) may use them, for their own notes only (an administrator or manager sees nobody else's).
+
+### `PUT /checkins/{day}`
+
+`{day}` is `YYYY-MM-DD`: up to one day ahead of UTC (so that a person ahead of UTC can note their own today) and not more than 366 days back. Body, all three optional but **at least one is required**:
+
+| Field | Meaning |
+|---|---|
+| `sleepHours` | number from 0 to 24 with at most two decimals: the night that **ended** on that day |
+| `sleepQuality` | whole number 1 (very poor) to 5 (very good) |
+| `mood` | whole number 1 (very low) to 5 (very good) |
+
+A fraction or text where a whole number is needed (`2.5`, `"3"`, `true`) is refused with `400 HTTP_400`; it is never rounded. An out-of-range value or an empty body is refused with `400 VALIDATION_FAILED` and nothing is stored. Saving a day that already has a note **replaces the whole day**: a value that is left out is removed. Answers `201` with the stored day for a new note, `200` for a replaced one. **Needs the `WELLNESS_CHECKIN` consent** (`403 CONSENT_REQUIRED` without it). The audit log gets the action `CHECKIN_SAVED` with only whether the day was new; never a value or the day.
+
+### `GET /checkins?from=&to=&page=&size=`
+
+Your notes, newest day first (`from` and `to` are days, both inclusive; `from` after `to` is `400`). Paged like every list (default 20, at most 100). Each item: `day`, `sleepHours`, `sleepQuality`, `mood` (a value that was not noted is left out), `source`, `createdAt`, `updatedAt`. **Needs no consent**: what was saved can always be read.
+
+### `DELETE /checkins/{day}`
+
+Deletes one day: `204`, or `404 NOT_FOUND` if that day has no note. **Needs no consent**: a person can always delete their own notes. Audited as `CHECKIN_DELETED` without the day or any value. Erasing the account (`POST /me/erasure`) deletes all notes and says how many (`removed.checkins`); `GET /me/export` lists them under `checkins`.
+
 ## Your own account and data (data rights)
 
 Both calls work on the **signed-in person only**. There is no id in the request, so nobody can name somebody else. They are open to every role except the platform operator (`SUPER_ADMIN`, who has no personal readings).
 
 ### `GET /me/export`
 
-Downloads one JSON file (`Content-Disposition: attachment; filename="stressguard-my-data-YYYY-MM-DD.json"`, `Cache-Control: no-store`) with: `account` (without the password hash), `organisation` (id, name, type, status), `consents`, `devices`, `biometricRecords`, `dailySummaries`, `analysisResults`, `baselines`, `recommendations`, `notifications`, `reports` and `accountEvents` (the security-log entries about the person's own actions). The `source` of every reading says `MEASURED`, `USER_ENTERED` or `SIMULATED`. It never holds the password hash, the hashes of sign-in sessions, or anybody else's data. The file is streamed in chunks of 1,000 rows. The call is audited as `DATA_EXPORTED` with row counts only. Limit: 6 calls per person per 10 minutes (then `429 RATE_LIMITED` with `Retry-After`).
+Downloads one JSON file (`Content-Disposition: attachment; filename="stressguard-my-data-YYYY-MM-DD.json"`, `Cache-Control: no-store`) with: `account` (without the password hash), `organisation` (id, name, type, status), `consents`, `devices`, `biometricRecords`, `dailySummaries`, `checkins`, `analysisResults`, `baselines`, `recommendations`, `notifications`, `reports` and `accountEvents` (the security-log entries about the person's own actions). The `source` of every reading says `MEASURED`, `USER_ENTERED` or `SIMULATED`. It never holds the password hash, the hashes of sign-in sessions, or anybody else's data. The file is streamed in chunks of 1,000 rows. The call is audited as `DATA_EXPORTED` with row counts only. Limit: 6 calls per person per 10 minutes (then `429 RATE_LIMITED` with `Retry-After`).
 
 ### `POST /me/erasure`
 
